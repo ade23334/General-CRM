@@ -110,10 +110,13 @@ function ListView() {
   const [pageNo, setPageNo] = useState(1);
   const debounced = useDebounced(search);
 
+  const [listParams, setListParams] = useSearchParams();
+  const campaignId = listParams.get("campaignId") ?? "";
   const list = useQuery(
     trpc.opportunities.list.queryOptions({
       page: pageNo,
       pageSize: 25,
+      campaignId: campaignId || undefined,
       search: debounced || undefined,
       stage: stage || undefined,
       status: status || undefined,
@@ -125,8 +128,27 @@ function ListView() {
     setPageNo(1);
   };
 
+  const campaignName = campaignId ? list.data?.items.find((o) => o.campaign?.id === campaignId)?.campaign?.name : undefined;
   return (
     <Panel>
+      {campaignId && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-tint px-5 py-2.5 text-sm text-navy">
+          Showing opportunities credited to campaign{" "}
+          <Link to={`/campaigns/${campaignId}`} className="font-semibold underline">
+            {campaignName ?? "this campaign"}
+          </Link>
+          <button
+            onClick={() => {
+              listParams.delete("campaignId");
+              setListParams(listParams, { replace: true });
+              setPageNo(1);
+            }}
+            className="ml-auto text-xs font-medium text-link hover:underline"
+          >
+            Show all
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-3 border-b border-line px-5 py-4">
         <SearchInput value={search} onChange={resetPage(setSearch)} placeholder="Search name, reference, customer…" />
         <Select value={stage} onChange={(e) => resetPage(setStage)(e.target.value)} className="w-full sm:w-44" aria-label="Stage">
@@ -210,7 +232,8 @@ export default function OpportunitiesPage() {
   const trpc = useTRPC();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "list" ? "list" : "board";
+  // A campaign filter only makes sense in the list view.
+  const view = params.get("view") === "list" || params.get("campaignId") ? "list" : "board";
   const summary = useQuery(trpc.opportunities.pipelineSummary.queryOptions());
 
   return (

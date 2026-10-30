@@ -1,11 +1,9 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { useTRPC } from "@/lib/trpc";
-import { tornEdgePolygon } from "./torn-edge";
-
-const tornEdgeStyle = { "--torn-edge": tornEdgePolygon("left") } as CSSProperties;
+import AuthLayout from "./AuthLayout";
 
 function loginErrorMessage(error: { message: string; data?: { code?: string } | null }) {
   switch (error.data?.code) {
@@ -24,7 +22,9 @@ export default function LoginPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const state = location.state as { from?: string; resetDone?: boolean } | null;
+  const from = state?.from ?? "/";
+  const resetDone = !!state?.resetDone;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,25 +50,13 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-backdrop relative flex min-h-screen items-center justify-center p-4 md:p-10">
-      <div className="absolute inset-0 bg-brand-navy/80 backdrop-blur-sm" aria-hidden />
-
-      <div className="login-frame relative flex w-full max-w-5xl flex-col-reverse overflow-hidden shadow-[0_30px_60px_rgba(0,0,0,0.55)] md:aspect-[3/2] md:flex-row">
-        <div className="absolute inset-0 bg-gradient-to-t from-brand-navy/85 via-brand-navy/20 to-transparent" aria-hidden />
-        <div className="login-photo relative flex min-h-56 items-end p-8 md:flex-1 md:p-12">
-          <div className="absolute inset-0 bg-gradient-to-t from-brand-navy/85 via-brand-navy/20 to-transparent md:hidden" aria-hidden />
-          <div className="relative font-display text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.4)]">
-            <p className="text-2xl font-extrabold leading-tight tracking-wide sm:text-4xl">MICRO FINANCE ZAMBIA</p>
-            <div className="mt-3 h-[3px] w-16 bg-brand-red" aria-hidden />
-            <p className="mt-3 text-sm font-semibold tracking-[0.14em] sm:text-base">CUSTOMER RELATIONSHIP MANAGEMENT</p>
-          </div>
-        </div>
-
-        {/* Torn-paper panel; the drop shadow sits on the wrapper because clip-path clips its own shadow. */}
-        <div className="relative z-10 md:w-[46%] md:drop-shadow-[-6px_0_8px_rgba(0,0,0,0.3)]" style={tornEdgeStyle}>
-          <div className="torn-panel flex h-full items-center justify-center bg-white px-8 py-12 sm:px-12 md:pl-[16%] md:pr-12">
-            <form onSubmit={onSubmit} className="w-full max-w-xs space-y-5">
-              <img src="/mfz-logo-tight.png" alt="Micro Finance Zambia Limited, part of Atlas Mara" className="mb-8 w-full max-w-[260px]" />
+    <AuthLayout>
+            <form onSubmit={onSubmit} className="space-y-5">
+              {resetDone && (
+                <p role="status" className="rounded-md bg-[#e3f4ed] px-3 py-2 text-sm text-positive">
+                  Your password has been changed. Sign in with your new password.
+                </p>
+              )}
 
               <h1 className="font-display text-2xl font-bold tracking-[0.08em] text-brand-navy">SIGN IN</h1>
 
@@ -136,11 +124,12 @@ export default function LoginPage() {
                 {login.isPending ? "SIGNING IN…" : "SIGN IN"}
               </button>
 
-              <p className="pt-4 text-xs text-slate-500">Forgot your password? Contact your system administrator.</p>
+              <p className="pt-4 text-xs text-slate-500">
+                <Link to="/forgot-password" className="font-medium text-brand-blue hover:text-brand-navy hover:underline">
+                  Forgot your password?
+                </Link>
+              </p>
             </form>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }

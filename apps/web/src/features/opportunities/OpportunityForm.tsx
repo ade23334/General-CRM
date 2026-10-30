@@ -15,10 +15,12 @@ export interface OpportunityFormValues {
   expectedCloseAt: string;
   ownerId: string;
   serviceId: string;
+  /** "" for none. On create from a lead, blank means "use the lead's campaign". */
+  campaignId: string;
 }
 
 export function emptyOpportunityForm(): OpportunityFormValues {
-  return { name: "", description: "", stage: "", estimatedValue: "", currency: "", probability: "", expectedCloseAt: "", ownerId: "", serviceId: "" };
+  return { name: "", description: "", stage: "", estimatedValue: "", currency: "", probability: "", expectedCloseAt: "", ownerId: "", serviceId: "", campaignId: "" };
 }
 
 export function opportunityToForm(o: {
@@ -31,6 +33,7 @@ export function opportunityToForm(o: {
   expectedCloseAt: Date | string | null;
   owner: { id: string } | null;
   service: { id: string } | null;
+  campaign?: { id: string } | null;
 }): OpportunityFormValues {
   return {
     name: o.name,
@@ -42,6 +45,7 @@ export function opportunityToForm(o: {
     expectedCloseAt: toDateInput(o.expectedCloseAt),
     ownerId: o.owner?.id ?? "",
     serviceId: o.service?.id ?? "",
+    campaignId: o.campaign?.id ?? "",
   };
 }
 
@@ -55,6 +59,8 @@ export default function OpportunityForm({
   onCancel,
   children,
   initialService,
+  initialCampaign,
+  campaignHint,
 }: {
   initial: OpportunityFormValues;
   mode: "create" | "edit";
@@ -66,12 +72,20 @@ export default function OpportunityForm({
   children?: React.ReactNode;
   /** The record's current service, so it still shows if it's no longer offered. */
   initialService?: { id: string; name: string } | null;
+  /** The record's current campaign, so it still shows if the campaign has since been cancelled. */
+  initialCampaign?: { id: string; name: string } | null;
+  campaignHint?: string;
 }) {
   const trpc = useTRPC();
   const stages = useQuery(trpc.settings.pipelineStages.queryOptions());
   const users = useQuery(trpc.users.options.queryOptions());
   const services = useServices();
+  const campaigns = useQuery(trpc.leads.campaignOptions.queryOptions());
   const [values, setValues] = useState(initial);
+  const campaignChoices = [
+    ...(initialCampaign && !campaigns.data?.some((c) => c.id === initialCampaign.id) ? [{ id: initialCampaign.id, name: initialCampaign.name, reference: null, status: "" }] : []),
+    ...(campaigns.data ?? []),
+  ];
   const set = (key: keyof OpportunityFormValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }));
 
   function submit(e: FormEvent) {
@@ -90,6 +104,20 @@ export default function OpportunityForm({
       <Field label="Service" htmlFor="opp-service" hint={selectedServiceHint(services.data, values.serviceId)}>
         <ServiceSelect id="opp-service" value={values.serviceId} onChange={(serviceId) => setValues((v) => ({ ...v, serviceId }))} current={initialService} />
       </Field>
+
+      {(campaignChoices.length > 0 || values.campaignId) && (
+        <Field label="Campaign" htmlFor="opp-campaign" hint={campaignHint ?? "Credit this opportunity to a marketing campaign (optional)."}>
+          <Select id="opp-campaign" value={values.campaignId} onChange={set("campaignId")}>
+            <option value="">No campaign</option>
+            {campaignChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.reference ? ` (${c.reference})` : ""}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         {mode === "create" && (
@@ -158,6 +186,7 @@ export function formToInput(values: OpportunityFormValues) {
     expectedCloseAt: values.expectedCloseAt || undefined,
     ownerId: values.ownerId || undefined,
     serviceId: values.serviceId || undefined,
+    campaignId: values.campaignId || undefined,
   };
 }
 

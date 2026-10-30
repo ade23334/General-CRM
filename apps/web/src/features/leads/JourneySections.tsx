@@ -1,6 +1,6 @@
 // The five-phase lead journey: a stepper and one section card per phase.
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { AlertTriangle, ArrowRight, Check, ChevronDown, ChevronUp, Lock, Pencil, Undo2 } from "lucide-react";
@@ -322,6 +322,7 @@ function CaptureForm({ lead, register, onSaved }: { lead: LeadData; register: Re
       email: lead.email ?? "",
       customerType: lead.customerType,
       sourceId: lead.source?.id ?? "",
+      campaignId: lead.campaign?.id ?? "",
       serviceId: lead.service?.id ?? "",
       temperature: lead.temperature,
       notes: lead.notes ?? "",
@@ -638,6 +639,18 @@ function PhaseSummary({ phase, lead }: { phase: LeadJourneyPhase; lead: LeadData
           { label: "Email", value: lead.email ? <a href={`mailto:${lead.email}`} className="text-link hover:underline">{lead.email}</a> : null },
           { label: "Service wanted", value: lead.service?.name ?? lead.interestedProduct },
           { label: "Source", value: lead.source?.name },
+          ...(lead.campaign
+            ? [
+                {
+                  label: "Campaign",
+                  value: (
+                    <Link to={`/campaigns/${lead.campaign.id}`} className="text-link hover:underline">
+                      {lead.campaign.name}
+                    </Link>
+                  ),
+                },
+              ]
+            : []),
           { label: "Temperature", value: humanize(lead.temperature) },
           ...serviceSummaryItems(lead.service?.formFields ?? [], lead.serviceDetails, "CAPTURE", lead.currency ?? "ZMW"),
           { label: "Notes", value: lead.notes ? <span className="whitespace-pre-wrap">{lead.notes}</span> : null },

@@ -12,6 +12,7 @@ export const opportunityListQuerySchema = listQuerySchema.extend({
   status: opportunityStatusSchema.optional(),
   ownerId: idSchema.optional(),
   branchId: idSchema.optional(),
+  campaignId: idSchema.optional(),
 });
 export type OpportunityListQuery = z.infer<typeof opportunityListQuerySchema>;
 
@@ -31,6 +32,8 @@ export const opportunityCreateSchema = z
     expectedCloseAt: dateOnlySchema.optional(),
     ownerId: idSchema.optional(),
     serviceId: idSchema.optional(),
+    /** Defaults to the linked lead's campaign. */
+    campaignId: idSchema.optional(),
   })
   .refine((v) => Boolean(v.customerId) !== Boolean(v.leadId), {
     message: "Link the opportunity to either a customer or a lead",
@@ -48,6 +51,8 @@ export const opportunityUpdateSchema = z.object({
   expectedCloseAt: dateOnlySchema.nullable().optional(),
   ownerId: idSchema.nullable().optional(),
   serviceId: idSchema.nullable().optional(),
+  /** null removes the campaign link; omit to leave it unchanged. */
+  campaignId: idSchema.nullable().optional(),
 });
 export type OpportunityUpdateInput = z.infer<typeof opportunityUpdateSchema>;
 

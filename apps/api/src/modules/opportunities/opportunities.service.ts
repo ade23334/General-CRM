@@ -13,6 +13,7 @@ export const opportunityInclude = {
   lead: { select: { id: true, reference: true, firstName: true, lastName: true, businessName: true } },
   branch: { select: { id: true, name: true } },
   service: { select: { id: true, name: true, category: true } },
+  campaign: { select: { id: true, name: true, reference: true } },
 } satisfies Prisma.OpportunityInclude;
 
 type OpportunityRow = Prisma.OpportunityGetPayload<{ include: typeof opportunityInclude }>;
@@ -45,6 +46,7 @@ export function toOpportunityItem(o: OpportunityRow) {
     lead: o.lead ? { id: o.lead.id, name: leadName(o.lead) } : null,
     branch: { id: o.branch.id, name: o.branch.name },
     service: o.service ? { id: o.service.id, name: o.service.name, category: o.service.category } : null,
+    campaign: o.campaign,
   };
 }
 
@@ -86,6 +88,8 @@ export interface CreateOpportunityInput {
   probability?: number | null;
   expectedCloseAt?: Date | null;
   serviceId?: string | null;
+  /** Campaign the opportunity is attributed to (validated by the caller). */
+  campaignId?: string | null;
   /** Shown in the audit event so reviewers know what it was created for. */
   linkedName: string;
 }
@@ -112,6 +116,7 @@ export async function createOpportunity(tx: Prisma.TransactionClient, ctx: Audit
       probability: input.probability ?? null,
       expectedCloseAt: input.expectedCloseAt ?? null,
       serviceId: input.serviceId ?? null,
+      campaignId: input.campaignId ?? null,
     },
     include: opportunityInclude,
   });
@@ -128,6 +133,7 @@ export async function createOpportunity(tx: Prisma.TransactionClient, ctx: Audit
         estimatedValue: money(o.estimatedValue),
         currency: o.currency,
         serviceId: o.serviceId,
+        campaignId: o.campaignId,
         linkedTo: input.linkedName,
       },
     },

@@ -9,6 +9,7 @@ import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import ActivityCard from "./components/ActivityCard";
 import TasksCard from "./components/TasksCard";
+import CampaignsCard from "./components/CampaignsCard";
 import KpiCard from "./components/KpiCard";
 import OpportunitiesCard from "./components/OpportunitiesCard";
 import PipelineCard from "./components/PipelineCard";
@@ -272,7 +273,13 @@ export default function DashboardPage() {
         </>
       )}
 
-      {data && !data.opportunities && !data.leads && !data.tasks && (
+      {data?.campaigns && (
+        <div className="mt-6">
+          <CampaignsCard data={data.campaigns} />
+        </div>
+      )}
+
+      {data && !data.opportunities && !data.leads && !data.tasks && !data.campaigns && (
         <p className="mt-8 rounded-xl border border-dashed border-line bg-white px-6 py-10 text-center text-ink-muted">
           Your role doesn't include lead or opportunity data, so there's nothing to summarise here yet.
         </p>

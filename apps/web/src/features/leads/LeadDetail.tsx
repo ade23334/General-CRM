@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, RotateCcw, UserCheck, UserX, XCircle } from "lucide-react";
+import { ArrowLeft, Megaphone, RotateCcw, UserCheck, UserX, XCircle } from "lucide-react";
 import { LEAD_JOURNEY_PHASE_INFO, type LeadJourneyPhase } from "@mfcrm/contracts";
 import { Badge, Button, EmptyState, ErrorNotice, Field, Input, Modal, PageHeader, Panel, PanelHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { formatDate, formatDateTime, humanize } from "@/lib/format";
@@ -10,6 +10,7 @@ import { useTRPC } from "@/lib/trpc";
 import { fieldErrors, formError, leadStatusTone, OpportunitiesPanel, temperatureTone } from "../customers/shared";
 import ActivityTimeline from "@/features/tasks/activities/ActivityTimeline";
 import TasksPanel from "@/features/tasks/TasksPanel";
+import ConversationPanel from "@/features/omnichannel/ConversationPanel";
 import { JourneySections, JourneyStepper } from "./JourneySections";
 import { LookupTextSelect } from "./lookups";
 
@@ -19,6 +20,8 @@ export default function LeadDetail() {
   const can = useCan();
   const lead = useQuery(trpc.leads.get.queryOptions({ id }));
   const [modal, setModal] = useState<null | "assign" | "LOST" | "DISQUALIFIED" | "reopen">(null);
+  const location = useLocation();
+  const autoLinked = (location.state as { campaignAutoLinked?: { id: string; name: string; receivedAt: string | Date } } | null)?.campaignAutoLinked;
 
   if (lead.isPending) return <Spinner />;
   if (lead.isError) {
@@ -50,6 +53,11 @@ export default function LeadDetail() {
             <span className="text-sm">
               · {l.branch.name} · Owner: {l.owner?.name ?? "Unassigned"}
             </span>
+            {l.campaign && (
+              <Link to={`/campaigns/${l.campaign.id}`} className="inline-flex items-center gap-1 text-sm text-link hover:underline">
+                <Megaphone className="size-3.5" aria-hidden /> {l.campaign.name}
+              </Link>
+            )}
           </span>
         }
         actions={
@@ -80,6 +88,18 @@ export default function LeadDetail() {
         }
       />
 
+      {autoLinked && l.campaign?.id === autoLinked.id && (
+        <div className="mb-6 flex items-start gap-2 rounded-xl border border-[#cfdcec] bg-brand-tint px-4 py-3 text-sm text-navy">
+          <Megaphone className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            Linked to campaign{" "}
+            <Link to={`/campaigns/${autoLinked.id}`} className="font-semibold underline">
+              {autoLinked.name}
+            </Link>{" "}
+            because they received its SMS on {formatDate(autoLinked.receivedAt)}. Change it in the Capture section if that&apos;s wrong.
+          </span>
+        </div>
+      )}
       {l.convertedCustomer && (
         <div className="mb-6 rounded-xl border border-[#c6e7d8] bg-[#e3f4ed] px-4 py-3 text-sm text-ink">
           Converted on {formatDate(l.convertedAt)} to customer{" "}
@@ -106,6 +126,7 @@ export default function LeadDetail() {
         <div className="space-y-6">
           <TasksPanel leadId={l.id} />
           <ActivityTimeline leadId={l.id} />
+          <ConversationPanel leadId={l.id} compact />
           <NotesPanel leadId={l.id} notes={l.noteHistory} canAdd={canManage} />
           <OpportunitiesPanel leadId={l.id} />
           <Panel>

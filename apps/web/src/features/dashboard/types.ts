@@ -7,6 +7,7 @@ export type DashboardLeads = NonNullable<DashboardSummary["leads"]>;
 export type DashboardActivity = NonNullable<DashboardSummary["activity"]>;
 export type DashboardTasks = NonNullable<DashboardSummary["tasks"]>;
 export type DashboardTask = DashboardTasks["today"][number];
+export type DashboardCampaign = NonNullable<DashboardSummary["campaigns"]>[number];
 
 export interface DateRange {
   key: string;

@@ -15,6 +15,8 @@ export interface CaptureValues {
   email: string;
   customerType: CustomerType;
   sourceId: string;
+  /** Campaign the lead came from ("" for none). Shown when the source is "Campaign" or one is already linked. */
+  campaignId: string;
   serviceId: string;
   temperature: LeadTemperature;
   notes: string;
@@ -35,6 +37,7 @@ export const emptyLead: NewLeadValues = {
   email: "",
   customerType: "INDIVIDUAL",
   sourceId: "",
+  campaignId: "",
   serviceId: "",
   temperature: "WARM",
   notes: "",
@@ -57,6 +60,9 @@ export function CaptureFields<T extends CaptureValues>({
 }) {
   const trpc = useTRPC();
   const sources = useQuery(trpc.settings.leadSourceOptions.queryOptions());
+  const sourceIsCampaign = sources.data?.find((s) => s.id === values.sourceId)?.code === "CAMPAIGN";
+  const showCampaign = sourceIsCampaign || !!values.campaignId;
+  const campaigns = useQuery({ ...trpc.leads.campaignOptions.queryOptions(), enabled: showCampaign });
   const services = useServices();
   const set = (key: keyof CaptureValues) => (e: { target: { value: string } }) => onChange({ [key]: e.target.value } as Partial<T>);
   const selected = services.data?.find((s) => s.id === values.serviceId);
@@ -134,6 +140,25 @@ export function CaptureFields<T extends CaptureValues>({
           ))}
         </Select>
       </Field>
+      {showCampaign && (
+        <Field
+          label="Campaign"
+          htmlFor="campaignId"
+          error={errors.campaignId}
+          hint={sourceIsCampaign ? "Which campaign brought them in. Leave blank to link automatically if they received a campaign SMS." : "The campaign this lead is credited to."}
+        >
+          <Select id="campaignId" value={values.campaignId} onChange={set("campaignId")}>
+            <option value="">{campaigns.isPending ? "Loading campaigns…" : "No campaign"}</option>
+            {campaigns.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.reference ? ` (${c.reference})` : ""}
+                {c.status === "COMPLETED" ? " · ended" : c.status === "PAUSED" ? " · paused" : ""}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <Field label="Temperature" htmlFor="temperature" hint="How likely they are to go ahead">
         <Select id="temperature" value={values.temperature} onChange={(e) => onChange({ temperature: e.target.value as LeadTemperature } as Partial<T>)}>
           {LEAD_TEMPERATURES.map((t) => (

@@ -47,6 +47,7 @@ export const leadListQuerySchema = listQuerySchema.extend({
   ownerId: idSchema.optional(),
   sourceId: idSchema.optional(),
   branchId: idSchema.optional(),
+  campaignId: idSchema.optional(),
 });
 export type LeadListQuery = z.infer<typeof leadListQuerySchema>;
 
@@ -71,6 +72,8 @@ const captureFields = {
   customerType: customerTypeSchema.default("INDIVIDUAL"),
   sourceId: z.string({ required_error: "Choose a lead source" }).uuid("Choose a lead source"),
   serviceId: z.string({ required_error: "Choose a service" }).uuid("Choose a service"),
+  /** Campaign the lead came from. Omitted on create: attributed automatically if they received a campaign SMS. */
+  campaignId: optionalId,
   temperature: leadTemperatureSchema.default("WARM"),
   notes: optionalText(4000),
   /** CAPTURE-phase service fields. */

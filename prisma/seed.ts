@@ -161,25 +161,25 @@ const EMPLOYEE_TYPES: { code: string; name: string; description: string; permiss
     code: "BRANCH_MANAGER",
     name: "Branch manager",
     description: "Oversees a branch's officers, pipeline and service.",
-    permissions: ["users.read", "leads.read", "leads.manage", "customers.read", "customers.manage", "customers.identifiers", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.send", "support.read", "support.manage", "documents.read", "documents.manage", "reports.read", "audit.read"],
+    permissions: ["users.read", "leads.read", "leads.manage", "customers.read", "customers.manage", "customers.identifiers", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.read", "communications.send", "communications.bulk", "communications.approve", "campaigns.read", "campaigns.manage", "campaigns.approve", "support.read", "support.manage", "documents.read", "documents.manage", "reports.read", "audit.read"],
   },
   {
     code: "LOAN_OFFICER",
     name: "Loan officer",
     description: "Finds and qualifies prospects and manages their customers.",
-    permissions: ["leads.read", "leads.manage", "customers.read", "customers.manage", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.send", "documents.read", "documents.manage"],
+    permissions: ["leads.read", "leads.manage", "customers.read", "customers.manage", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.read", "communications.send", "campaigns.read", "documents.read", "documents.manage"],
   },
   {
     code: "CREDIT_ANALYST",
     name: "Credit analyst",
     description: "Reviews qualified prospects and their documents.",
-    permissions: ["leads.read", "customers.read", "customers.identifiers", "opportunities.read", "documents.read", "reports.read"],
+    permissions: ["leads.read", "customers.read", "customers.identifiers", "opportunities.read", "campaigns.read", "documents.read", "reports.read"],
   },
   {
     code: "CUSTOMER_SERVICE",
     name: "Customer service officer",
     description: "Handles customer queries and complaints.",
-    permissions: ["leads.read", "customers.read", "support.read", "support.manage", "communications.send", "tasks.read", "tasks.manage"],
+    permissions: ["leads.read", "customers.read", "support.read", "support.manage", "communications.read", "communications.send", "tasks.read", "tasks.manage"],
   },
 ];
 
@@ -199,6 +199,40 @@ const MFZ_BRANCHES = [
   { code: "MANSA", name: "Mansa", address: "Society House, Mansa", phone: "0960183185" },
   { code: "CHINGOLA", name: "Chingola", address: "Stezim Building Room No. 4, corner of Kabundi and Kitwe Road, Chingola", phone: "0775769465" },
   { code: "CHINSALI", name: "Chinsali", address: "Shop No. 1, Chief Chewe Building, Lubwa, Chinsali", phone: "0972379412" },
+];
+
+// Default SMS templates (each fits one or two GSM-7 SMS parts with typical values).
+const SMS_TEMPLATES: { code: string; name: string; category: "TRANSACTIONAL" | "REMINDER" | "MARKETING"; body: string }[] = [
+  {
+    code: "APPLICATION_RECEIVED",
+    name: "Application received",
+    category: "TRANSACTIONAL",
+    body: "Dear {{first_name}}, MFZ has received your application ({{reference}}). Your officer {{officer}} will contact you shortly. Queries: {{branch_phone}}",
+  },
+  {
+    code: "DOCUMENTS_NEEDED",
+    name: "Documents needed",
+    category: "TRANSACTIONAL",
+    body: "Dear {{first_name}}, to continue your MFZ application please bring your NRC, 3 latest payslips and bank statements to our {{branch}} branch. Call {{branch_phone}}",
+  },
+  {
+    code: "BRANCH_VISIT_CONFIRMATION",
+    name: "Branch visit confirmation",
+    category: "TRANSACTIONAL",
+    body: "Dear {{first_name}}, thank you for booking a visit to MFZ {{branch}} branch. Ask for {{officer}}. Call {{branch_phone}} to reschedule.",
+  },
+  {
+    code: "PAYMENT_REMINDER",
+    name: "Payment reminder",
+    category: "REMINDER",
+    body: "Dear {{first_name}}, a friendly reminder that your MFZ loan repayment is due soon. Pay on time to keep a good record. Queries: {{branch_phone}}",
+  },
+  {
+    code: "MARKETING_NEW_PRODUCT",
+    name: "New product announcement",
+    category: "MARKETING",
+    body: "Hi {{first_name}}, MFZ now offers Vehicle Asset Financing for employees and SMEs. Visit our {{branch}} branch or call {{branch_phone}}. Reply STOP to opt out",
+  },
 ];
 
 const prisma = new PrismaClient();
@@ -231,10 +265,12 @@ async function main() {
     });
   }
 
+  const existingCodes = new Set((await prisma.permission.findMany({ select: { code: true } })).map((p) => p.code));
   for (const code of PERMISSIONS) {
     const description = PERMISSION_DESCRIPTIONS[code];
     await prisma.permission.upsert({ where: { code }, update: { description }, create: { code, description } });
   }
+  const newCodes = PERMISSIONS.filter((c) => !existingCodes.has(c));
   const role = await prisma.role.upsert({
     where: { organizationId_code: { organizationId: org.id, code: "SYSTEM_ADMIN" } },
     update: {},
@@ -261,6 +297,15 @@ async function main() {
         permissions: { create: allPermissions.filter((p) => codes.includes(p.code)).map((p) => ({ permissionId: p.id })) },
       },
     });
+  }
+  // Permissions added since a role was created reach it here (only new codes, so admins' removals stick).
+  if (newCodes.length > 0 && existingCodes.size > 0) {
+    for (const t of EMPLOYEE_TYPES) {
+      const type = await prisma.employeeType.findUnique({ where: { organizationId_code: { organizationId: org.id, code: t.code } } });
+      if (!type) continue;
+      const grant = allPermissions.filter((p) => newCodes.includes(p.code as (typeof PERMISSIONS)[number]) && (t.permissions === "ALL" || t.permissions.includes(p.code)));
+      await prisma.employeeTypePermission.createMany({ data: grant.map((p) => ({ employeeTypeId: type.id, permissionId: p.id })), skipDuplicates: true });
+    }
   }
   const hqAdmin = await prisma.employeeType.findUniqueOrThrow({ where: { organizationId_code: { organizationId: org.id, code: "HQ_ADMIN" } } });
   const loanOfficer = await prisma.employeeType.findUniqueOrThrow({ where: { organizationId_code: { organizationId: org.id, code: "LOAN_OFFICER" } } });
@@ -322,6 +367,15 @@ async function main() {
     update: {},
     create: { userId: user.id, roleId: role.id },
   });
+
+  for (const t of SMS_TEMPLATES) {
+    // Created once only: admins' later edits in Omnichannel → Templates are kept.
+    await prisma.messageTemplate.upsert({
+      where: { organizationId_code: { organizationId: org.id, code: t.code } },
+      update: {},
+      create: { organizationId: org.id, createdById: user.id, channel: "SMS", ...t },
+    });
+  }
 
   console.log(`Seeded organization ${org.code}, branch ${branch.code}, admin ${normalizedEmail}`);
 }

@@ -1,8 +1,10 @@
 import { TRPCError } from "@trpc/server";
-import { loginInputSchema } from "@mfcrm/contracts";
+import { loginInputSchema, requestPasswordResetSchema, resetPasswordSchema, resetTokenSchema } from "@mfcrm/contracts";
+import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../../trpc/trpc.js";
 import { verifyDummyPassword, verifyPassword } from "./password.js";
-import { consumeLoginAttempt, resetEmailAttempts } from "./rate-limit.js";
+import { completePasswordReset, findValidResetToken, sendPasswordResetLink } from "./password-reset.js";
+import { allowResetRequestEmail, consumeLoginAttempt, consumeResetAttempt, consumeResetRequestIp, resetEmailAttempts } from "./rate-limit.js";
 import { SESSION_COOKIE, createSession, readSessionToken, revokeSession, sessionCookieOptions } from "./session.js";
 
 // One message for every failure so the response never reveals which emails exist.
@@ -92,6 +94,42 @@ export const authRouter = router({
       },
     });
     ctx.res.clearCookie(SESSION_COOKIE, sessionCookieOptions(false));
+    return { ok: true as const };
+  }),
+
+  /** Always answers the same way, whether or not the email belongs to anyone. */
+  requestPasswordReset: publicProcedure.input(requestPasswordResetSchema).mutation(async ({ ctx, input }) => {
+    const ip = ctx.req.ip ?? "unknown";
+    const retryAfter = await consumeResetRequestIp(ip);
+    if (retryAfter !== null) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Too many requests. Try again in ${Math.ceil(retryAfter / 60)} minute(s).` });
+    }
+    const normalizedEmail = input.email.toLowerCase();
+    if (await allowResetRequestEmail(normalizedEmail)) {
+      // Fire and forget so response time doesn't reveal whether the account exists.
+      const meta = { ip, userAgent: ctx.req.get("user-agent"), correlationId: ctx.correlationId };
+      void sendPasswordResetLink(normalizedEmail, meta).catch((err) => console.error({ msg: "password reset send failed", error: (err as Error).message }));
+    }
+    return { ok: true as const };
+  }),
+
+  /** Lets the reset page say up front whether a link is still usable. */
+  checkResetToken: publicProcedure.input(z.object({ token: resetTokenSchema })).query(async ({ ctx, input }) => {
+    const retryAfter = await consumeResetAttempt(ctx.req.ip ?? "unknown");
+    if (retryAfter !== null) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Try again later." });
+    const row = await findValidResetToken(input.token);
+    return row ? { valid: true as const, firstName: row.user.firstName.trim(), expiresAt: row.expiresAt } : { valid: false as const };
+  }),
+
+  resetPassword: publicProcedure.input(resetPasswordSchema).mutation(async ({ ctx, input }) => {
+    const retryAfter = await consumeResetAttempt(ctx.req.ip ?? "unknown");
+    if (retryAfter !== null) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Try again later." });
+    const ok = await completePasswordReset(input.token, input.password, {
+      ip: ctx.req.ip,
+      userAgent: ctx.req.get("user-agent"),
+      correlationId: ctx.correlationId,
+    });
+    if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "This reset link has expired or has already been used. Request a new one." });
     return { ok: true as const };
   }),
 });

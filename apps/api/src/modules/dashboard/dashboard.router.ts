@@ -7,6 +7,7 @@ import type { SessionUser } from "../../trpc/context.js";
 import { getPipelineStages } from "../settings/settings.service.js";
 import { opportunityInclude, toOpportunityItem } from "../opportunities/opportunities.service.js";
 import { activityScope } from "../tasks/activities.service.js";
+import { campaignVisibility } from "../leads/campaign-link.js";
 import { dayBounds, OPEN_TASK_STATUSES, taskInclude, toTaskItem } from "../tasks/tasks.service.js";
 
 // Read-only aggregator over the leads and opportunities modules. Each section is returned only when the
@@ -173,6 +174,55 @@ export const dashboardRouter = router({
       };
     }
 
-    return { currency, timezone: org.timezone, generatedAt: now, opportunities, leads, activity, tasks };
+    // ---- Campaigns: live ones with their lead, conversion and won-value counts ----
+    let campaigns = null;
+    if (can("campaigns.read")) {
+      const rows = await prisma.campaign.findMany({
+        where: {
+          AND: [
+            campaignVisibility(user),
+            { status: { in: ["RUNNING", "SCHEDULED", "APPROVED"] } },
+            input.branchId ? { OR: [{ branchId: null }, { branchId: input.branchId }] } : {},
+          ],
+        },
+        select: { id: true, name: true, reference: true, status: true, channel: true, startsAt: true, endsAt: true, targetLeads: true, targetConversions: true, budget: true, actualSpend: true, currency: true },
+        orderBy: [{ status: "desc" }, { startsAt: "asc" }],
+        take: 5,
+      });
+      const ids = rows.map((c) => c.id);
+      const [leadCounts, convertedCounts, won] = ids.length
+        ? await Promise.all([
+            prisma.lead.groupBy({ by: ["campaignId"], where: { campaignId: { in: ids }, deletedAt: null }, _count: true }),
+            prisma.lead.groupBy({ by: ["campaignId"], where: { campaignId: { in: ids }, deletedAt: null, status: "CONVERTED" }, _count: true }),
+            prisma.opportunity.groupBy({ by: ["campaignId"], where: { campaignId: { in: ids }, deletedAt: null, status: "WON", currency }, _sum: { estimatedValue: true } }),
+          ])
+        : [[], [], []];
+      const count = (list: { campaignId: string | null; _count: number }[], id: string) => list.find((r) => r.campaignId === id)?._count ?? 0;
+      campaigns = rows.map((c) => {
+        const wonValue = won.find((r) => r.campaignId === c.id)?._sum.estimatedValue ?? new Prisma.Decimal(0);
+        const spend = c.actualSpend ?? null;
+        return {
+          id: c.id,
+          name: c.name,
+          reference: c.reference,
+          status: c.status,
+          channel: c.channel,
+          startsAt: c.startsAt,
+          endsAt: c.endsAt,
+          leads: count(leadCounts, c.id),
+          targetLeads: c.targetLeads,
+          conversions: count(convertedCounts, c.id),
+          targetConversions: c.targetConversions,
+          wonValue: money(wonValue)!,
+          spend: money(spend),
+          budget: money(c.budget),
+          currency: c.currency ?? currency,
+          /** (won value − spend) ÷ spend, as a percentage; null until spend is recorded. */
+          roi: spend && spend.gt(0) ? Math.round(wonValue.sub(spend).div(spend).mul(100).toNumber()) : null,
+        };
+      });
+    }
+
+    return { currency, timezone: org.timezone, generatedAt: now, opportunities, leads, activity, tasks, campaigns };
   }),
 });

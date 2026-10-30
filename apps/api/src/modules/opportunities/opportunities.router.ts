@@ -11,6 +11,7 @@ import {
 import { permissionProcedure, router } from "../../trpc/trpc.js";
 import type { Context, SessionUser } from "../../trpc/context.js";
 import { audit } from "../../lib/audit.js";
+import { ATTRIBUTABLE_STATUSES, findLinkableCampaign } from "../leads/campaign-link.js";
 import { money, page, withUniqueRetry } from "../../lib/records.js";
 import { branchScope, found } from "../../lib/scope.js";
 import { getPipelineStages } from "../settings/settings.service.js";
@@ -83,6 +84,7 @@ export const opportunitiesRouter = router({
       status: input.status,
       ownerId: input.ownerId,
       branchId: input.branchId,
+      campaignId: input.campaignId,
     };
     if (input.search) {
       const contains = { contains: input.search, mode: "insensitive" as const };
@@ -191,6 +193,7 @@ export const opportunitiesRouter = router({
     // The branch comes from the linked customer or lead, which must be in the user's scope.
     let branchId: string;
     let linkedName: string;
+    let leadCampaignId: string | null = null;
     if (input.customerId) {
       const customer = found(
         await ctx.prisma.customer.findFirst({ where: { id: input.customerId, ...scoped(ctx.user) } }),
@@ -202,6 +205,7 @@ export const opportunitiesRouter = router({
       const lead = found(await ctx.prisma.lead.findFirst({ where: { id: input.leadId!, ...scoped(ctx.user) } }), "Lead");
       branchId = lead.branchId;
       linkedName = leadName(lead);
+      leadCampaignId = lead.campaignId;
     }
 
     const stages = await getPipelineStages(ctx.prisma, ctx.user.organizationId);
@@ -212,6 +216,8 @@ export const opportunitiesRouter = router({
     const currency = input.currency ?? (await orgCurrency(ctx));
 
     if (input.serviceId) await findActiveService(ctx.prisma, ctx.user, input.serviceId);
+    if (input.campaignId) await findLinkableCampaign(ctx.prisma, ctx.user, input.campaignId, ATTRIBUTABLE_STATUSES);
+    const campaignId = input.campaignId ?? leadCampaignId;
 
     const created = await withUniqueRetry(() =>
       ctx.prisma.$transaction((tx) =>
@@ -228,6 +234,7 @@ export const opportunitiesRouter = router({
           probability: input.probability,
           expectedCloseAt: input.expectedCloseAt ? dateOnly(input.expectedCloseAt) : null,
           serviceId: input.serviceId,
+          campaignId,
           linkedName,
         }),
       ),
@@ -239,6 +246,9 @@ export const opportunitiesRouter = router({
     const existing = await loadOpportunity(ctx, input.id);
     if (input.ownerId) await assertActiveOwner(ctx, input.ownerId);
     if (input.serviceId) await findActiveService(ctx.prisma, ctx.user, input.serviceId);
+    if (input.campaignId && input.campaignId !== existing.campaignId) {
+      await findLinkableCampaign(ctx.prisma, ctx.user, input.campaignId, ATTRIBUTABLE_STATUSES);
+    }
 
     const data: Prisma.OpportunityUncheckedUpdateInput = {
       name: input.name,
@@ -250,6 +260,7 @@ export const opportunitiesRouter = router({
     if (input.expectedCloseAt !== undefined) data.expectedCloseAt = input.expectedCloseAt ? dateOnly(input.expectedCloseAt) : null;
     if (input.ownerId !== undefined) data.ownerId = input.ownerId;
     if (input.serviceId !== undefined) data.serviceId = input.serviceId;
+    if (input.campaignId !== undefined) data.campaignId = input.campaignId;
 
     const before = {
       name: existing.name,
@@ -259,6 +270,7 @@ export const opportunitiesRouter = router({
       expectedCloseAt: existing.expectedCloseAt?.toISOString().slice(0, 10) ?? null,
       ownerId: existing.ownerId,
       serviceId: existing.serviceId,
+      campaignId: existing.campaignId,
     };
     return ctx.prisma.$transaction(async (tx) => {
       const updated = await tx.opportunity.update({ where: { id: existing.id }, data, include: opportunityInclude });
@@ -277,6 +289,7 @@ export const opportunitiesRouter = router({
             expectedCloseAt: updated.expectedCloseAt?.toISOString().slice(0, 10) ?? null,
             ownerId: updated.ownerId,
             serviceId: updated.serviceId,
+            campaignId: updated.campaignId,
           },
         },
         tx,

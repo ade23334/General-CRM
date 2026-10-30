@@ -3,9 +3,11 @@ import { auditRouter } from "../modules/audit/audit.router.js";
 import { authRouter } from "../modules/auth/auth.router.js";
 import { branchesRouter } from "../modules/branches/branches.router.js";
 import { dashboardRouter } from "../modules/dashboard/dashboard.router.js";
+import { campaignsRouter } from "../modules/campaigns/campaigns.router.js";
 import { customersRouter } from "../modules/customers/customers.router.js";
 import { leadsRouter } from "../modules/leads/leads.router.js";
 import { lmsRouter } from "../modules/lms-integration/lms.router.js";
+import { omnichannelRouter } from "../modules/omnichannel/omnichannel.router.js";
 import { opportunitiesRouter } from "../modules/opportunities/opportunities.router.js";
 import { settingsRouter } from "../modules/settings/settings.router.js";
 import { tasksRouter } from "../modules/tasks/tasks.router.js";
@@ -17,10 +19,12 @@ export const appRouter = router({
   audit: auditRouter,
   auth: authRouter,
   branches: branchesRouter,
+  campaigns: campaignsRouter,
   customers: customersRouter,
   dashboard: dashboardRouter,
   leads: leadsRouter,
   lms: lmsRouter,
+  omnichannel: omnichannelRouter,
   opportunities: opportunitiesRouter,
   settings: settingsRouter,
   system: systemRouter,

@@ -8,6 +8,7 @@ import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import CustomerLoansPanel from "@/features/lms/CustomerLoansPanel";
+import ConversationPanel from "@/features/omnichannel/ConversationPanel";
 import ActivityTimeline from "@/features/tasks/activities/ActivityTimeline";
 import TasksPanel from "@/features/tasks/TasksPanel";
 import { customerStatusTone, OpportunitiesPanel } from "../shared";
@@ -51,9 +52,16 @@ function KeyFacts({ c }: { c: CustomerData }) {
     <dl className="grid grid-cols-2 gap-px border-t border-line bg-line lg:grid-cols-5">
       <Stat label="Phone">
         {c.primaryPhone ? (
-          <a href={`tel:${c.primaryPhone}`} className="inline-flex items-center gap-1.5 text-link hover:underline">
-            <Phone className="size-4" aria-hidden /> {c.primaryPhone}
-          </a>
+          <span className="inline-flex items-center gap-2">
+            <a href={`tel:${c.primaryPhone}`} className="inline-flex items-center gap-1.5 text-link hover:underline">
+              <Phone className="size-4" aria-hidden /> {c.primaryPhone}
+            </a>
+            {can("communications.read") && (
+              <Link to={`/customers/${c.id}/messages`} className="rounded-md border border-line px-1.5 py-0.5 text-[11px] font-semibold text-link hover:bg-brand-tint" title="Send a message">
+                SMS
+              </Link>
+            )}
+          </span>
         ) : (
           <span className="font-normal text-ink-muted">Not provided</span>
         )}
@@ -160,6 +168,7 @@ export default function CustomerDetail() {
     { to: `${base}/contacts`, label: "Contacts & addresses", count: c.contacts.length + c.addresses.length },
     { to: `${base}/identity`, label: "Identity", count: c.identifiers.length },
     { to: `${base}/interactions`, label: "Tasks & interactions", show: can("tasks.read") },
+    { to: `${base}/messages`, label: "Messages", show: can("communications.read") },
     { to: `${base}/activity`, label: "History" },
   ];
 
@@ -248,6 +257,7 @@ export default function CustomerDetail() {
                 )
               }
             />
+            <Route path="messages" element={can("communications.read") ? <ConversationPanel customerId={c.id} /> : <Navigate to={base} replace />} />
             <Route path="activity" element={<ActivityTab customerId={c.id} />} />
             <Route path="*" element={<Navigate to={base} replace />} />
           </Routes>

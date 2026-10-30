@@ -7,7 +7,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Megaphone,
-  MessageSquare,
+  MessagesSquare,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -44,8 +44,8 @@ export const navGroups: NavGroup[] = [
   {
     label: "Engagement",
     items: [
-      { label: "Communications", path: "/communications", permission: "communications.send", icon: MessageSquare },
-      { label: "Campaigns", path: "/campaigns", permission: "campaigns.manage", icon: Megaphone },
+      { label: "Omnichannel", path: "/omnichannel", permission: "communications.read", icon: MessagesSquare },
+      { label: "Campaigns", path: "/campaigns", permission: "campaigns.read", icon: Megaphone },
       { label: "Support", path: "/support", permission: "support.read", icon: LifeBuoy },
       { label: "Documents", path: "/documents", permission: "documents.read", icon: FileText },
     ],

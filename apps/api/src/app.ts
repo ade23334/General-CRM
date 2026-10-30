@@ -8,6 +8,7 @@ import { requireSameOrigin } from "./middleware/same-origin.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { prisma } from "./lib/prisma.js";
 import { lmsWebhookRouter } from "./modules/lms-integration/webhook.js";
+import { omnichannelWebhookRouter } from "./modules/omnichannel/webhooks.js";
 import { appRouter } from "./trpc/router.js";
 import { createContext } from "./trpc/context.js";
 
@@ -18,6 +19,7 @@ app.use(helmet());
 app.use(cors({ origin: [env.APP_URL], credentials: true }));
 // Signed server-to-server webhook: needs the raw body, so it's mounted before express.json and outside /api.
 app.use("/integrations/lms/webhook", lmsWebhookRouter);
+app.use("/integrations/omnichannel", omnichannelWebhookRouter);
 app.use(express.json({ limit: "1mb" }));
 app.use(correlationId);
 app.use("/api", requireSameOrigin);

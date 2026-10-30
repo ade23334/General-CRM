@@ -140,6 +140,7 @@ enum MessageStatus {
   FAILED
   READ
   UNKNOWN
+  CANCELLED
 
   @@schema("crm")
 }
@@ -264,6 +265,50 @@ enum PermissionEffect {
   @@schema("core")
 }
 
+enum ConversationStatus {
+  OPEN
+  CLOSED
+
+  @@schema("crm")
+}
+
+enum TemplateCategory {
+  TRANSACTIONAL
+  REMINDER
+  MARKETING
+
+  @@schema("crm")
+}
+
+enum ConsentStatus {
+  OPTED_IN
+  OPTED_OUT
+
+  @@schema("crm")
+}
+
+enum BroadcastStatus {
+  DRAFT
+  PENDING_APPROVAL
+  SCHEDULED
+  SENDING
+  COMPLETED
+  CANCELLED
+  FAILED
+
+  @@schema("crm")
+}
+
+enum CampaignObjective {
+  LEAD_GENERATION
+  CROSS_SELL
+  REACTIVATION
+  AWARENESS
+  PAYMENT_REMINDER
+
+  @@schema("crm")
+}
+
 enum AuditSeverity {
   INFO
   WARNING
@@ -328,6 +373,10 @@ model Organization {
   tasks               Task[]
   activities          Activity[]
   messages            CommunicationMessage[]
+  conversations       Conversation[]
+  messageTemplates    MessageTemplate[]
+  channelConsents     ChannelConsent[]
+  broadcasts          Broadcast[]
   campaigns           Campaign[]
   tickets             SupportTicket[]
   documents           CustomerDocument[]
@@ -369,6 +418,8 @@ model Branch {
   activities    Activity[]
   campaigns     Campaign[]
   tickets       SupportTicket[]
+  conversations Conversation[]
+  broadcasts    Broadcast[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -448,6 +499,13 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   sessions                UserSession[]
+  assignedConversations   Conversation[]           @relation("ConversationAssignee")
+  createdTemplates        MessageTemplate[]        @relation("TemplateCreator")
+  consentChanges          ChannelConsent[]         @relation("ConsentChangedBy")
+  createdBroadcasts       Broadcast[]              @relation("BroadcastCreator")
+  ownedCampaigns          Campaign[]               @relation("CampaignOwner")
+  approvedCampaigns       Campaign[]               @relation("CampaignApprover")
+  approvedBroadcasts      Broadcast[]              @relation("BroadcastApprover")
   employeeType            EmployeeType?            @relation(fields: [employeeTypeId], references: [id], onDelete: Restrict)
   permissionOverrides     UserPermissionOverride[] @relation("OverrideUser")
   overridesGranted        UserPermissionOverride[] @relation("OverrideGrantedBy")
@@ -617,6 +675,7 @@ model Lead {
   organizationId         String           @db.Uuid
   branchId               String           @db.Uuid
   sourceId               String?          @db.Uuid
+  campaignId             String?          @db.Uuid
   ownerId                String?          @db.Uuid
   createdById            String           @db.Uuid
   reference              String
@@ -664,6 +723,7 @@ model Lead {
   organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch             Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
   source             LeadSource?            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  campaign           Campaign?              @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   owner              User?                  @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   createdBy          User                   @relation("LeadCreator", fields: [createdById], references: [id], onDelete: Restrict)
   convertedCustomer  Customer?              @relation("LeadConvertedCustomer", fields: [convertedCustomerId], references: [id], onDelete: Restrict)
@@ -676,6 +736,7 @@ model Lead {
   activities         Activity[]
   documents          CustomerDocument[]
   messages           CommunicationMessage[]
+  conversations      Conversation[]
   campaignRecipients CampaignRecipient[]
 
   @@unique([organizationId, id])
@@ -686,6 +747,7 @@ model Lead {
   @@index([organizationId, normalizedEmail])
   @@index([organizationId, nextFollowUpAt])
   @@index([organizationId, journeyPhase])
+  @@index([organizationId, campaignId])
   @@schema("crm")
 }
 
@@ -760,6 +822,7 @@ model Customer {
   tasks              Task[]
   activities         Activity[]
   messages           CommunicationMessage[]
+  conversations      Conversation[]
   campaignRecipients CampaignRecipient[]
   tickets            SupportTicket[]
   documents          CustomerDocument[]
@@ -872,6 +935,7 @@ model Opportunity {
   currency        String?           @db.Char(3)
   probability     Int?
   serviceId       String?           @db.Uuid
+  campaignId      String?           @db.Uuid
   expectedCloseAt DateTime?         @db.Date
   lossReason      String?
   wonAt           DateTime?         @db.Timestamptz(6)
@@ -884,6 +948,7 @@ model Opportunity {
   lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
   customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   service      Service?     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  campaign     Campaign?    @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   owner        User?        @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   createdBy    User         @relation("OpportunityCreator", fields: [createdById], references: [id], onDelete: Restrict)
   tasks        Task[]
@@ -893,6 +958,7 @@ model Opportunity {
   @@unique([organizationId, reference])
   @@index([organizationId, branchId, status, stage])
   @@index([organizationId, ownerId, expectedCloseAt])
+  @@index([organizationId, campaignId])
   @@schema("crm")
 }
 
@@ -987,43 +1053,88 @@ model CommunicationMessage {
   failureCode       String?
   sentAt            DateTime?            @db.Timestamptz(6)
   deliveredAt       DateTime?            @db.Timestamptz(6)
+  readAt            DateTime?            @db.Timestamptz(6)
+  conversationId    String?              @db.Uuid
+  templateId        String?              @db.Uuid
+  broadcastId       String?              @db.Uuid
+  /// Billable SMS parts (160/153 GSM-7, 70/67 Unicode).
+  segments          Int?
+  /// Dispatcher retry state. QUEUED messages are picked up when nextAttemptAt <= now.
+  attempts          Int                  @default(0)
+  nextAttemptAt     DateTime?            @db.Timestamptz(6)
+  errorMessage      String?
+  /// Channel-specific data, e.g. WhatsApp template name/parameters. Never secrets.
+  metadata          Json?
   createdAt         DateTime             @default(now()) @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  sender       User?        @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: Restrict)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer     Customer?        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead         Lead?            @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  sender       User?            @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: Restrict)
+  conversation Conversation?    @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  template     MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  broadcast    Broadcast?       @relation(fields: [broadcastId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, provider, providerMessageId])
   @@index([organizationId, customerId, createdAt])
   @@index([organizationId, leadId, createdAt])
   @@index([organizationId, status, createdAt])
+  @@index([status, nextAttemptAt])
+  @@index([conversationId, createdAt])
+  @@index([broadcastId, status])
   @@schema("crm")
 }
 
 model Campaign {
-  id             String               @id @default(uuid()) @db.Uuid
-  organizationId String               @db.Uuid
-  branchId       String?              @db.Uuid
-  createdById    String               @db.Uuid
-  name           String
-  description    String?
-  channel        CommunicationChannel
-  status         CampaignStatus       @default(DRAFT)
-  budget         Decimal?             @db.Decimal(19, 4)
-  currency       String?              @db.Char(3)
-  startsAt       DateTime?            @db.Timestamptz(6)
-  endsAt         DateTime?            @db.Timestamptz(6)
-  approvedById   String?              @db.Uuid
-  approvedAt     DateTime?            @db.Timestamptz(6)
-  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
+  id                String               @id @default(uuid()) @db.Uuid
+  organizationId    String               @db.Uuid
+  branchId          String?              @db.Uuid
+  createdById       String               @db.Uuid
+  ownerId           String?              @db.Uuid
+  /// Business reference, e.g. CMP-2611-7KX3QM.
+  reference         String?
+  objective         CampaignObjective    @default(LEAD_GENERATION)
+  /// Offline channel detail when channel is OTHER (radio, roadshow, Facebook...).
+  medium            String?
+  serviceId         String?              @db.Uuid
+  targetLeads       Int?
+  targetConversions Int?
+  actualSpend       Decimal?             @db.Decimal(19, 4)
+  /// Default audience and message for SMS/WhatsApp sends (same shape as Broadcast).
+  audience          Json?
+  messageBody       String?
+  templateId        String?              @db.Uuid
+  /// Opportunities won within this many days of a campaign message count towards the campaign.
+  attributionDays   Int                  @default(30)
+  rejectedReason    String?
+  submittedAt       DateTime?            @db.Timestamptz(6)
+  completedAt       DateTime?            @db.Timestamptz(6)
+  name              String
+  description       String?
+  channel           CommunicationChannel
+  status            CampaignStatus       @default(DRAFT)
+  budget            Decimal?             @db.Decimal(19, 4)
+  currency          String?              @db.Char(3)
+  startsAt          DateTime?            @db.Timestamptz(6)
+  endsAt            DateTime?            @db.Timestamptz(6)
+  approvedById      String?              @db.Uuid
+  approvedAt        DateTime?            @db.Timestamptz(6)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(6)
 
-  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch       Branch?             @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  createdBy    User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  recipients   CampaignRecipient[]
+  organization  Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch        Branch?             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy     User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  owner         User?               @relation("CampaignOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  approvedBy    User?               @relation("CampaignApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  service       Service?            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  template      MessageTemplate?    @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  broadcasts    Broadcast[]
+  leads         Lead[]
+  opportunities Opportunity[]
+  recipients    CampaignRecipient[]
 
+  @@unique([organizationId, reference])
   @@index([organizationId, status, startsAt])
   @@schema("crm")
 }
@@ -1329,6 +1440,7 @@ model Service {
   organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   leads         Lead[]
   opportunities Opportunity[]
+  campaigns     Campaign[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -1411,4 +1523,136 @@ model UserPermissionOverride {
   @@unique([userId, permissionId])
   @@index([organizationId, permissionId])
   @@schema("core")
+}
+
+/// One thread per contact address per channel (e.g. SMS to 260971234567).
+model Conversation {
+  id                 String               @id @default(uuid()) @db.Uuid
+  organizationId     String               @db.Uuid
+  branchId           String?              @db.Uuid
+  channel            CommunicationChannel
+  /// Normalised address: international phone digits for SMS/WhatsApp.
+  address            String
+  displayName        String?
+  customerId         String?              @db.Uuid
+  leadId             String?              @db.Uuid
+  assignedToId       String?              @db.Uuid
+  status             ConversationStatus   @default(OPEN)
+  lastMessageAt      DateTime?            @db.Timestamptz(6)
+  lastMessagePreview String?
+  /// Last inbound message; WhatsApp only allows free-form replies within 24 hours of it.
+  lastInboundAt      DateTime?            @db.Timestamptz(6)
+  unreadCount        Int                  @default(0)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(6)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch?                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer     Customer?              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead         Lead?                  @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  assignedTo   User?                  @relation("ConversationAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  messages     CommunicationMessage[]
+
+  @@unique([organizationId, channel, address])
+  @@index([organizationId, status, lastMessageAt])
+  @@index([organizationId, assignedToId, status])
+  @@index([organizationId, customerId])
+  @@index([organizationId, leadId])
+  @@schema("crm")
+}
+
+/// Reusable message text with {{variables}}. WhatsApp templates must also be approved by Meta.
+model MessageTemplate {
+  id                   String               @id @default(uuid()) @db.Uuid
+  organizationId       String               @db.Uuid
+  code                 String
+  name                 String
+  channel              CommunicationChannel
+  category             TemplateCategory     @default(TRANSACTIONAL)
+  body                 String
+  /// Name and language of the Meta-approved template (WhatsApp only).
+  whatsappTemplateName String?
+  whatsappLanguage     String?
+  isActive             Boolean              @default(true)
+  createdById          String               @db.Uuid
+  createdAt            DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(6)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy    User                   @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  messages     CommunicationMessage[]
+  broadcasts   Broadcast[]
+  campaigns    Campaign[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, channel, isActive])
+  @@schema("crm")
+}
+
+/// Opt-in/opt-out per address and channel. Opted-out addresses never receive marketing or bulk messages.
+model ChannelConsent {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  channel        CommunicationChannel
+  address        String
+  status         ConsentStatus
+  reason         String?
+  /// INBOUND_KEYWORD, STAFF, IMPORT, ...
+  source         String
+  changedById    String?              @db.Uuid
+  changedAt      DateTime             @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  changedBy    User?        @relation("ConsentChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, channel, address])
+  @@index([organizationId, status])
+  @@schema("crm")
+}
+
+/// Bulk send (e.g. bulk SMS) to an audience defined by filters. Expanded into queued messages when it starts.
+model Broadcast {
+  id                String               @id @default(uuid()) @db.Uuid
+  organizationId    String               @db.Uuid
+  branchId          String?              @db.Uuid
+  reference         String
+  name              String
+  channel           CommunicationChannel
+  templateId        String?              @db.Uuid
+  campaignId        String?              @db.Uuid
+  body              String
+  /// Audience filters as saved by the user (see packages/contracts omnichannel audience schema).
+  audience          Json
+  status            BroadcastStatus      @default(DRAFT)
+  scheduledAt       DateTime?            @db.Timestamptz(6)
+  approvalRequired  Boolean              @default(false)
+  approvedById      String?              @db.Uuid
+  approvedAt        DateTime?            @db.Timestamptz(6)
+  rejectedReason    String?
+  startedAt         DateTime?            @db.Timestamptz(6)
+  completedAt       DateTime?            @db.Timestamptz(6)
+  cancelledAt       DateTime?            @db.Timestamptz(6)
+  totalRecipients   Int                  @default(0)
+  sentCount         Int                  @default(0)
+  deliveredCount    Int                  @default(0)
+  failedCount       Int                  @default(0)
+  /// Recipients left out (opted out, invalid or duplicate numbers).
+  skippedCount      Int                  @default(0)
+  estimatedSegments Int                  @default(0)
+  createdById       String               @db.Uuid
+  createdAt         DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(6)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch?                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  template     MessageTemplate?       @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  campaign     Campaign?              @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  createdBy    User                   @relation("BroadcastCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy   User?                  @relation("BroadcastApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  messages     CommunicationMessage[]
+
+  @@unique([organizationId, reference])
+  @@index([organizationId, status, scheduledAt])
+  @@index([campaignId])
+  @@schema("crm")
 }

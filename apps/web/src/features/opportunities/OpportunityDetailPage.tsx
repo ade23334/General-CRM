@@ -180,6 +180,14 @@ export default function OpportunityDetailPage() {
           <DetailList
             items={[
               { label: "Service", value: o.service?.name ?? null },
+              {
+                label: "Campaign",
+                value: o.campaign ? (
+                  <Link to={`/campaigns/${o.campaign.id}`} className="text-link hover:underline">
+                    {o.campaign.name}
+                  </Link>
+                ) : null,
+              },
               { label: "Estimated value", value: o.estimatedValue ? formatMoney(o.estimatedValue, o.currency ?? undefined) : null },
               { label: "Probability", value: o.probability != null ? `${o.probability}%` : null },
               { label: "Weighted value", value: weighted != null ? formatMoney(weighted, o.currency ?? undefined) : null },
@@ -218,6 +226,7 @@ export default function OpportunityDetailPage() {
           mode="edit"
           initial={opportunityToForm(o)}
           initialService={o.service}
+          initialCampaign={o.campaign}
           submitting={update.isPending}
           error={errorText(update.error)}
           onCancel={() => setEditing(false)}
@@ -233,6 +242,7 @@ export default function OpportunityDetailPage() {
               expectedCloseAt: input.expectedCloseAt ?? null,
               ownerId: input.ownerId ?? null,
               serviceId: input.serviceId ?? null,
+              campaignId: input.campaignId ?? null,
             });
           }}
         />

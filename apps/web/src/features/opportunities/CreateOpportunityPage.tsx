@@ -130,6 +130,7 @@ export default function CreateOpportunityPage() {
       <Panel className="p-5 sm:p-6">
         <OpportunityForm
           mode="create"
+          campaignHint={kind === "lead" ? "Leave as “No campaign” to use the lead’s campaign, if it has one." : undefined}
           initial={emptyOpportunityForm()}
           submitting={create.isPending}
           error={linkError ?? errorText(create.error)}

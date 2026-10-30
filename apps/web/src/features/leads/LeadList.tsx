@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, UserPlus } from "lucide-react";
 import {
@@ -27,6 +27,9 @@ export default function LeadList() {
   const [temperature, setTemperature] = useState<LeadTemperature | "">("");
   const [ownerId, setOwnerId] = useState("");
   const [sourceId, setSourceId] = useState("");
+  // /leads?campaignId=… lists the leads credited to one campaign (linked from the campaign page).
+  const [params, setParams] = useSearchParams();
+  const campaignId = params.get("campaignId") ?? "";
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounced(search);
 
@@ -42,6 +45,7 @@ export default function LeadList() {
       temperature: temperature || undefined,
       ownerId: ownerId || undefined,
       sourceId: sourceId || undefined,
+      campaignId: campaignId || undefined,
     }),
     placeholderData: keepPreviousData,
   });
@@ -50,7 +54,8 @@ export default function LeadList() {
     set(v);
     setPage(1);
   };
-  const filtered = !!(debouncedSearch || status || phase || temperature || ownerId || sourceId);
+  const filtered = !!(debouncedSearch || status || phase || temperature || ownerId || sourceId || campaignId);
+  const campaignName = campaignId ? leads.data?.items.find((l) => l.campaign?.id === campaignId)?.campaign?.name : undefined;
 
   return (
     <div className="mx-auto max-w-[1600px]">
@@ -67,6 +72,25 @@ export default function LeadList() {
           )
         }
       />
+
+      {campaignId && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#cfdcec] bg-brand-tint px-4 py-2.5 text-sm text-navy">
+          Showing leads from campaign{" "}
+          <Link to={`/campaigns/${campaignId}`} className="font-semibold underline">
+            {campaignName ?? "this campaign"}
+          </Link>
+          <button
+            onClick={() => {
+              params.delete("campaignId");
+              setParams(params, { replace: true });
+              setPage(1);
+            }}
+            className="ml-auto text-xs font-medium text-link hover:underline"
+          >
+            Show all leads
+          </button>
+        </div>
+      )}
 
       <Panel>
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
@@ -164,6 +188,7 @@ export default function LeadList() {
                   <td className="text-ink-muted">
                     {l.service?.name ?? "—"}
                     {l.estimatedAmount && <p className="text-xs tabular-nums">{formatMoney(l.estimatedAmount, l.currency ?? "ZMW")}</p>}
+                    {l.campaign && <p className="truncate text-xs text-link">Campaign: {l.campaign.name}</p>}
                   </td>
                   <td className="text-ink-muted">{l.owner?.name ?? "Unassigned"}</td>
                   <td className="text-ink-muted">{formatDate(l.nextFollowUpAt)}</td>

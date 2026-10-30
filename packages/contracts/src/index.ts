@@ -14,6 +14,10 @@ export * from "./journey.js";
 export * from "./services.js";
 export * from "./tasks.js";
 export * from "./activities.js";
+export * from "./omnichannel.js";
+export * from "./auth.js";
+export * from "./campaigns.js";
+export * from "./broadcasts.js";
 
 export const loginInputSchema = z.object({
   email: z.string().trim().email().max(254),

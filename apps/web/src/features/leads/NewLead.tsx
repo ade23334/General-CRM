@@ -27,7 +27,8 @@ export default function NewLead() {
           return;
         }
         await queryClient.invalidateQueries(trpc.leads.pathFilter());
-        navigate(`../${result.id}`, { replace: true });
+        // Tell the lead page when the lead was credited to a campaign automatically.
+        navigate(`../${result.id}`, { replace: true, state: result.campaignAutoLinked ? { campaignAutoLinked: result.campaignAutoLinked } : undefined });
       },
     }),
   );

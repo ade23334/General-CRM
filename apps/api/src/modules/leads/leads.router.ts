@@ -27,9 +27,10 @@ import {
   type ServiceDetails,
   type ServiceFieldPhase,
 } from "@mfcrm/contracts";
-import { permissionProcedure, router } from "../../trpc/trpc.js";
+import { permissionProcedure, protectedProcedure, router } from "../../trpc/trpc.js";
 import type { SessionUser } from "../../trpc/context.js";
 import { audit } from "../../lib/audit.js";
+import { ATTRIBUTABLE_STATUSES, attributableCampaignOptions, findLinkableCampaign, recentCampaignMessage } from "./campaign-link.js";
 import { branchScope, found } from "../../lib/scope.js";
 import { fullName, generateReference, money, normalizeEmail, normalizePhone, page, withUniqueRetry } from "../../lib/records.js";
 import { assertOwner, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "../customers/customers.service.js";
@@ -120,6 +121,7 @@ export const leadsRouter = router({
       ...(input.ownerId ? { ownerId: input.ownerId } : {}),
       ...(input.sourceId ? { sourceId: input.sourceId } : {}),
       ...(input.branchId ? { branchId: input.branchId } : {}),
+      ...(input.campaignId ? { campaignId: input.campaignId } : {}),
       ...(search
         ? {
             OR: [
@@ -143,6 +145,7 @@ export const leadsRouter = router({
           source: { select: { id: true, name: true } },
           branch: { select: { id: true, name: true } },
           service: { select: { id: true, name: true, category: true } },
+          campaign: { select: { id: true, name: true, reference: true } },
         },
       }),
       ctx.prisma.lead.count({ where }),
@@ -165,6 +168,7 @@ export const leadsRouter = router({
         nextFollowUpAt: l.nextFollowUpAt,
         owner: person(l.owner),
         source: l.source,
+        campaign: l.campaign,
         branch: l.branch,
         createdAt: l.createdAt,
       })),
@@ -199,6 +203,11 @@ export const leadsRouter = router({
     return rows.map((l) => ({ id: l.id, reference: l.reference, name: leadName(l) }));
   }),
 
+  /** Campaigns a lead (or opportunity) can be attributed to. */
+  campaignOptions: protectedProcedure.query(({ ctx }) =>
+    ctx.user.permissions.some((p) => p === "leads.read" || p === "opportunities.read") ? attributableCampaignOptions(ctx.prisma, ctx.user) : [],
+  ),
+
   get: read.input(byIdSchema).query(async ({ ctx, input }) => {
     const l = found(
       await ctx.prisma.lead.findFirst({
@@ -206,7 +215,8 @@ export const leadsRouter = router({
         include: {
           owner: { select: { id: true, firstName: true, lastName: true } },
           createdBy: { select: { id: true, firstName: true, lastName: true } },
-          source: { select: { id: true, name: true } },
+          source: { select: { id: true, name: true, code: true } },
+          campaign: { select: { id: true, name: true, reference: true, status: true } },
           branch: { select: { id: true, name: true } },
           service: true,
           loanPurpose: { select: { id: true, label: true } },
@@ -332,6 +342,7 @@ export const leadsRouter = router({
       owner: person(l.owner),
       createdBy: person(l.createdBy),
       source: l.source,
+      campaign: l.campaign,
       branch: l.branch,
       convertedCustomer: l.convertedCustomer,
       noteHistory: l.notesHistory.map((n) => ({ id: n.id, body: n.body, createdAt: n.createdAt, author: person(n.author) })),
@@ -355,6 +366,10 @@ export const leadsRouter = router({
     const { details: serviceDetails } = applyServiceDetails(service, {}, input.serviceDetails, "CAPTURE");
     const normalizedPhone = normalizePhone(input.phone)!;
     const normalizedEmail = normalizeEmail(input.email);
+    // Chosen campaign, or automatic attribution when this number received a campaign SMS recently.
+    const chosenCampaign = input.campaignId ? await findLinkableCampaign(ctx.prisma, ctx.user, input.campaignId, ATTRIBUTABLE_STATUSES) : null;
+    const autoCampaign = chosenCampaign ? null : await recentCampaignMessage(ctx.prisma, ctx.user.organizationId, normalizedPhone);
+    const campaignId = chosenCampaign?.id ?? autoCampaign?.campaign.id ?? null;
 
     if (!input.confirmDuplicate) {
       const duplicates = await findDuplicates(ctx.prisma, ctx.user, { normalizedPhone, normalizedEmail });
@@ -370,6 +385,7 @@ export const leadsRouter = router({
             branchId,
             sourceId: input.sourceId,
             serviceId: input.serviceId,
+            campaignId,
             ownerId,
             createdById: ctx.user.id,
             reference: generateReference("LEAD"),
@@ -395,15 +411,20 @@ export const leadsRouter = router({
             action: "lead.created",
             entityType: "Lead",
             entityId: created.id,
-            after: { reference: created.reference, branchId, ownerId, sourceId: input.sourceId, serviceId: input.serviceId, duplicateConfirmed: input.confirmDuplicate },
-            metadata: { serviceFields: Object.keys(serviceDetails) },
+            after: { reference: created.reference, branchId, ownerId, sourceId: input.sourceId, serviceId: input.serviceId, campaignId, duplicateConfirmed: input.confirmDuplicate },
+            metadata: { serviceFields: Object.keys(serviceDetails), campaignAttribution: chosenCampaign ? "chosen" : autoCampaign ? "received_campaign_sms" : null },
           },
           tx,
         );
         return created;
       }),
     );
-    return { created: true as const, id: lead.id };
+    return {
+      created: true as const,
+      id: lead.id,
+      /** Set when the lead was linked to a campaign automatically because they received its SMS. */
+      campaignAutoLinked: autoCampaign ? { id: autoCampaign.campaign.id, name: autoCampaign.campaign.name, receivedAt: autoCampaign.receivedAt } : null,
+    };
   }),
 
   updateCapture: manage.input(leadUpdateCaptureSchema).mutation(async ({ ctx, input }) => {
@@ -418,6 +439,8 @@ export const leadsRouter = router({
       });
     }
     const service = serviceChanged ? await findActiveService(ctx.prisma, ctx.user, input.serviceId) : existing.service;
+    const campaignId = input.campaignId ?? null;
+    if (campaignId && campaignId !== existing.campaignId) await findLinkableCampaign(ctx.prisma, ctx.user, campaignId, ATTRIBUTABLE_STATUSES);
     // Values for fields the new service doesn't have are kept in storage but ignored.
     const { details: serviceDetails, changedKeys } = applyServiceDetails(service, readDetails(existing.serviceDetails), input.serviceDetails, "CAPTURE");
     const data = {
@@ -431,6 +454,7 @@ export const leadsRouter = router({
       customerType: input.customerType,
       sourceId: input.sourceId,
       serviceId: input.serviceId,
+      campaignId,
       temperature: input.temperature,
       notes: input.notes ?? null,
     };
@@ -857,6 +881,7 @@ export const leadsRouter = router({
             estimatedValue: lead.estimatedAmount,
             currency: currency ?? "ZMW",
             serviceId: lead.serviceId,
+            campaignId: lead.campaignId,
             linkedName: name,
           });
           opportunityId = opportunity.id;

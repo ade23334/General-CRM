@@ -4,7 +4,9 @@ import type { AppRouter } from "@mfcrm/api/router";
 export type DashboardSummary = inferRouterOutputs<AppRouter>["dashboard"]["summary"];
 export type DashboardOpportunities = NonNullable<DashboardSummary["opportunities"]>;
 export type DashboardLeads = NonNullable<DashboardSummary["leads"]>;
-export type FollowUp = DashboardLeads["followUps"]["today"][number];
+export type DashboardActivity = NonNullable<DashboardSummary["activity"]>;
+export type DashboardTasks = NonNullable<DashboardSummary["tasks"]>;
+export type DashboardTask = DashboardTasks["today"][number];
 
 export interface DateRange {
   key: string;

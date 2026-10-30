@@ -114,6 +114,7 @@ packages/contracts/src/           # the module's Zod input/output schemas
 - Branded login page, application shell (header, collapsible sidebar) and admin dashboard design. The dashboard uses mock data from `apps/web/src/features/dashboard/mock-data.ts`.
 - Shared foundations: audit helper, branch scoping, reference numbers, phone/email normalisation, permission catalogue (`packages/contracts/src/permissions.ts`), shared UI kit (`apps/web/src/components/ui`), permission-filtered sidebar.
 - Frank's modules, first version: Leads, Customers (with encrypted identity numbers), Opportunities (board and list), Users & roles, Branches & departments, Settings (institution, lead sources, pipeline stages, tags), Audit log viewer with append-only enforcement in PostgreSQL, and LMS integration (signed webhook, read-only loan snapshots, event retry).
+- Tasks module (built by Frank while Chibuye is busy): tasks with type, priority, due date, reminders and daily/weekly/monthly recurrence; My tasks / Created by me / Team lists and a month calendar; header reminder bell; logged activities (calls, emails, meetings, field and branch visits) that can complete a task and update the customer's last contact; tasks and activity logs on lead, customer and opportunity pages; a lead's next follow-up date creates a follow-up task automatically.
 - Live dashboard (`dashboard.summary`): won value, open pipeline, new leads and conversion rate for a chosen period (vs the previous period), pipeline by stage, lead activity for the last 7 days, upcoming opportunities and lead follow-ups; branch-scoped, permission-aware, auto-refreshing, with CSV export and a "Create new" menu. Lead activity and follow-ups will switch to calls/meetings and tasks once the Tasks module exists.
 - Lead journey in five fixed phases (Capture → First contact → Needs assessment → Qualification → Conversion). Each phase has its own section and an admin-editable checklist; the server blocks moving on until required fields and checklist items are done, and amounts/terms must fall within the chosen service's limits. Conversion creates the customer and, optionally, an opportunity.
 - Permission management in Users & roles: roles such as Loan officer or Branch manager (each user has one, with default permissions; `EmployeeType` in the schema), groups (`Role` in the schema), individual GRANT/DENY exceptions with reason and optional expiry, a permissions matrix and a "who has this" view. Effective permissions = role + groups + grants − denials (deny wins), computed in one place (`apps/api/src/modules/auth/permissions.ts`) and enforced on every request. A lock-out guard keeps at least one active user able to manage permissions.
@@ -328,3 +329,8 @@ Add-ons
     6. Customer's minimum required contribution 
     7. Additional security or documentation were determined by MFZ's credit assessmet.
     
+
+Items needed chatbot and app 
+A lead can start from whatsaapp, whatsapp should be able to do the kyc for NRC and the rest when a lead is created via whatspp credit analytics get a notification etc
+
+A customers app for people to apply for and track loans 

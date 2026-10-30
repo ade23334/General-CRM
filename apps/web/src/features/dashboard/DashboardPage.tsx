@@ -8,7 +8,7 @@ import { useCan, useMe } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import ActivityCard from "./components/ActivityCard";
-import FollowUpsCard from "./components/FollowUpsCard";
+import TasksCard from "./components/TasksCard";
 import KpiCard from "./components/KpiCard";
 import OpportunitiesCard from "./components/OpportunitiesCard";
 import PipelineCard from "./components/PipelineCard";
@@ -63,10 +63,12 @@ function exportCsv(summary: DashboardSummary, range: DateRange, branchName: stri
     rows.push(["Won value", o.won.value], ["Won deals", o.won.count], ["Open pipeline", o.open.value], ["Open opportunities", o.open.count], ["Weighted forecast", o.open.weightedForecast], []);
     rows.push(["Stage", "Open deals", "Value"], ...o.pipeline.map((s) => [s.stage, s.count, s.value]), []);
   }
+  if (summary.activity) {
+    rows.push([], ["Day", "Calls", "Emails", "Meetings"], ...summary.activity.days.map((d) => [d.day, d.calls, d.emails, d.meetings]));
+  }
   if (summary.leads) {
     const l = summary.leads;
     rows.push(["New leads", l.newLeads.count], ["Conversion rate (%)", l.conversionRate.value], []);
-    rows.push(["Day", "New leads", "First contacts", "Conversions"], ...l.activity.days.map((d) => [d.day, d.newLeads, d.firstContacts, d.conversions]));
   }
   const csv = rows.map((r) => r.map((c) => (c == null ? "" : /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(",")).join("\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -257,20 +259,20 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {data && (data.opportunities || data.leads) && (
+      {data && (data.opportunities || data.activity || data.tasks) && (
         <>
           <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
             {data.opportunities && <PipelineCard data={data.opportunities} currency={currency} />}
-            {data.leads && <ActivityCard data={data.leads.activity} />}
+            {data.activity && <ActivityCard data={data.activity} />}
           </div>
           <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
             {data.opportunities && <OpportunitiesCard data={data.opportunities} currency={currency} onPage={setOpportunitiesPage} />}
-            {data.leads && <FollowUpsCard data={data.leads.followUps} />}
+            {data.tasks && <TasksCard data={data.tasks} />}
           </div>
         </>
       )}
 
-      {data && !data.opportunities && !data.leads && (
+      {data && !data.opportunities && !data.leads && !data.tasks && (
         <p className="mt-8 rounded-xl border border-dashed border-line bg-white px-6 py-10 text-center text-ink-muted">
           Your role doesn't include lead or opportunity data, so there's nothing to summarise here yet.
         </p>

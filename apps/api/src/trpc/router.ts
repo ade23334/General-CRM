@@ -8,6 +8,7 @@ import { leadsRouter } from "../modules/leads/leads.router.js";
 import { lmsRouter } from "../modules/lms-integration/lms.router.js";
 import { opportunitiesRouter } from "../modules/opportunities/opportunities.router.js";
 import { settingsRouter } from "../modules/settings/settings.router.js";
+import { tasksRouter } from "../modules/tasks/tasks.router.js";
 import { systemRouter } from "../modules/system/system.router.js";
 import { usersRouter } from "../modules/users/users.router.js";
 
@@ -23,6 +24,7 @@ export const appRouter = router({
   opportunities: opportunitiesRouter,
   settings: settingsRouter,
   system: systemRouter,
+  tasks: tasksRouter,
   users: usersRouter,
 });
 

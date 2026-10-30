@@ -8,6 +8,8 @@ import { formatDate, formatDateTime, humanize } from "@/lib/format";
 import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { fieldErrors, formError, leadStatusTone, OpportunitiesPanel, temperatureTone } from "../customers/shared";
+import ActivityTimeline from "@/features/tasks/activities/ActivityTimeline";
+import TasksPanel from "@/features/tasks/TasksPanel";
 import { JourneySections, JourneyStepper } from "./JourneySections";
 import { LookupTextSelect } from "./lookups";
 
@@ -102,6 +104,8 @@ export default function LeadDetail() {
         <JourneySections lead={l} canManage={canManage} />
 
         <div className="space-y-6">
+          <TasksPanel leadId={l.id} />
+          <ActivityTimeline leadId={l.id} />
           <NotesPanel leadId={l.id} notes={l.noteHistory} canAdd={canManage} />
           <OpportunitiesPanel leadId={l.id} />
           <Panel>

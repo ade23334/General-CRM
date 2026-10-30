@@ -5,7 +5,9 @@ import { assertBranchAccess, branchScope } from "../../lib/scope.js";
 import { money } from "../../lib/records.js";
 import type { SessionUser } from "../../trpc/context.js";
 import { getPipelineStages } from "../settings/settings.service.js";
-import { leadName, opportunityInclude, toOpportunityItem } from "../opportunities/opportunities.service.js";
+import { opportunityInclude, toOpportunityItem } from "../opportunities/opportunities.service.js";
+import { activityScope } from "../tasks/activities.service.js";
+import { dayBounds, OPEN_TASK_STATUSES, taskInclude, toTaskItem } from "../tasks/tasks.service.js";
 
 // Read-only aggregator over the leads and opportunities modules. Each section is returned only when the
 // user may read the underlying data; branch scoping matches the modules' own list endpoints.
@@ -17,7 +19,8 @@ const summaryInput = z.object({
   opportunitiesPage: z.number().int().min(1).default(1),
 });
 
-const CLOSED_LEAD_STATUSES = ["CONVERTED", "LOST", "DISQUALIFIED"] as const;
+// Meetings in the activity chart include field and branch visits.
+const MEETING_TYPES = new Set(["MEETING", "FIELD_VISIT", "BRANCH_VISIT"]);
 const DAY_MS = 86_400_000;
 
 const pct = (current: number, previous: number) =>
@@ -27,29 +30,10 @@ const pct = (current: number, previous: number) =>
 const dayKey = (d: Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
-/** Milliseconds the timezone is ahead of UTC at the given instant (e.g. +2h for Africa/Lusaka). */
-function tzOffsetMs(timeZone: string, at: Date) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      .formatToParts(at)
-      .map((p) => [p.type, p.value]),
-  );
-  const asUtc = Date.UTC(+parts.year!, +parts.month! - 1, +parts.day!, +parts.hour!, +parts.minute!, +parts.second!);
-  return asUtc - Math.floor(at.getTime() / 1000) * 1000;
-}
-
-/** Midnight today in the organization's timezone, as a UTC instant. */
-function startOfDay(timeZone: string, at: Date) {
-  const [y, m, d] = dayKey(at, timeZone).split("-").map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d!) - tzOffsetMs(timeZone, at));
-}
-
 function scope(user: SessionUser, branchId?: string) {
   if (branchId) assertBranchAccess(user, branchId);
   return branchId ? { ...branchScope(user), branchId } : branchScope(user);
 }
-
-const personName = (p: { firstName: string; lastName: string }) => `${p.firstName.trim()} ${p.lastName.trim()}`.trim();
 
 export const dashboardRouter = router({
   summary: protectedProcedure.input(summaryInput).query(async ({ ctx, input }) => {
@@ -122,40 +106,11 @@ export const dashboardRouter = router({
     let leads = null;
     if (can("leads.read")) {
       const live = { ...where, deletedAt: null };
-      const startOfToday = startOfDay(org.timezone, now);
-      const weekStart = new Date(startOfToday.getTime() - 6 * DAY_MS);
-      const activityFrom = new Date(weekStart.getTime() - 7 * DAY_MS); // two weeks: this week + previous for the change
-      const todayKey = dayKey(now, org.timezone);
-
-      const [newNow, newPrev, cohortNow, cohortPrev, activityRows, followUps] = await Promise.all([
+      const [newNow, newPrev, cohortNow, cohortPrev] = await Promise.all([
         prisma.lead.count({ where: { ...live, createdAt: { gte: from, lt: to } } }),
         prisma.lead.count({ where: { ...live, createdAt: { gte: prevFrom, lt: from } } }),
         prisma.lead.groupBy({ by: ["status"], where: { ...live, createdAt: { gte: from, lt: to } }, _count: true }),
         prisma.lead.groupBy({ by: ["status"], where: { ...live, createdAt: { gte: prevFrom, lt: from } }, _count: true }),
-        prisma.lead.findMany({
-          where: {
-            ...live,
-            OR: [{ createdAt: { gte: activityFrom } }, { firstContactAt: { gte: activityFrom } }, { convertedAt: { gte: activityFrom } }],
-          },
-          select: { createdAt: true, firstContactAt: true, convertedAt: true },
-          take: 10_000,
-        }),
-        prisma.lead.findMany({
-          where: { ...live, status: { notIn: [...CLOSED_LEAD_STATUSES] }, nextFollowUpAt: { not: null, lt: new Date(now.getTime() + 7 * DAY_MS) } },
-          select: {
-            id: true,
-            reference: true,
-            firstName: true,
-            lastName: true,
-            businessName: true,
-            nextFollowUpAt: true,
-            journeyPhase: true,
-            owner: { select: { firstName: true, lastName: true } },
-            service: { select: { name: true } },
-          },
-          orderBy: { nextFollowUpAt: "asc" },
-          take: 200,
-        }),
       ]);
 
       // Conversion rate: share of leads created in the period that have converted so far.
@@ -167,49 +122,57 @@ export const dashboardRouter = router({
       const rateNow = rate(cohortNow);
       const ratePrev = rate(cohortPrev);
 
-      // Last 7 days of lead activity, bucketed by day in the organization's timezone.
-      const days = Array.from({ length: 7 }, (_, i) => dayKey(new Date(weekStart.getTime() + i * DAY_MS), org.timezone));
-      const buckets = new Map(days.map((d) => [d, { day: d, newLeads: 0, firstContacts: 0, conversions: 0 }]));
-      let previousWeek = 0;
-      const bump = (d: Date | null, field: "newLeads" | "firstContacts" | "conversions") => {
-        if (!d) return;
-        const b = buckets.get(dayKey(d, org.timezone));
-        if (b) b[field] += 1;
-        else if (d >= activityFrom && d < weekStart) previousWeek += 1;
-      };
-      for (const r of activityRows) {
-        bump(r.createdAt, "newLeads");
-        bump(r.firstContactAt, "firstContacts");
-        bump(r.convertedAt, "conversions");
-      }
-      const activity = [...buckets.values()];
-      const thisWeek = activity.reduce((n, d) => n + d.newLeads + d.firstContacts + d.conversions, 0);
-
-      const toFollowUp = (l: (typeof followUps)[number]) => ({
-        id: l.id,
-        reference: l.reference,
-        name: leadName(l),
-        dueAt: l.nextFollowUpAt!,
-        phase: l.journeyPhase,
-        service: l.service?.name ?? null,
-        owner: l.owner ? personName(l.owner) : null,
-      });
-      const overdue = followUps.filter((l) => l.nextFollowUpAt! < startOfToday);
-      const today = followUps.filter((l) => l.nextFollowUpAt! >= startOfToday && dayKey(l.nextFollowUpAt!, org.timezone) === todayKey);
-      const week = followUps.filter((l) => l.nextFollowUpAt! >= startOfToday);
-
       leads = {
         newLeads: { count: newNow, change: pct(newNow, newPrev) },
         conversionRate: { value: rateNow, changePts: rateNow != null && ratePrev != null ? Math.round((rateNow - ratePrev) * 10) / 10 : null },
-        activity: { days: activity, total: thisWeek, change: pct(thisWeek, previousWeek) },
-        followUps: {
-          today: today.map(toFollowUp),
-          week: week.map(toFollowUp),
-          overdue: overdue.map(toFollowUp),
-        },
       };
     }
 
-    return { currency, timezone: org.timezone, generatedAt: now, opportunities, leads };
+    // ---- Sales activity (logged calls, emails, meetings) and my upcoming tasks ----
+    let activity = null;
+    let tasks = null;
+    if (can("tasks.read")) {
+      const { startOfToday, startOfTomorrow, endOfWeek } = dayBounds(org.timezone, now);
+      const weekStart = new Date(startOfToday.getTime() - 6 * DAY_MS);
+      const activityFrom = new Date(weekStart.getTime() - 7 * DAY_MS); // this week + previous week for the change
+
+      const [activityRows, myTasks] = await Promise.all([
+        prisma.activity.findMany({
+          where: { AND: [activityScope(user), input.branchId ? { branchId: input.branchId } : {}, { occurredAt: { gte: activityFrom } }] },
+          select: { type: true, occurredAt: true },
+          take: 20_000,
+        }),
+        // A personal list: always the signed-in user's own open tasks, regardless of the branch filter.
+        prisma.task.findMany({
+          where: { organizationId: user.organizationId, assignedToId: user.id, status: { in: [...OPEN_TASK_STATUSES] }, dueAt: { not: null, lt: endOfWeek } },
+          include: taskInclude,
+          orderBy: { dueAt: "asc" },
+          take: 200,
+        }),
+      ]);
+
+      const days = Array.from({ length: 7 }, (_, i) => dayKey(new Date(weekStart.getTime() + i * DAY_MS), org.timezone));
+      const buckets = new Map(days.map((d) => [d, { day: d, calls: 0, emails: 0, meetings: 0 }]));
+      let previousWeek = 0;
+      for (const a of activityRows) {
+        const field = a.type === "CALL" ? "calls" : a.type === "EMAIL" ? "emails" : MEETING_TYPES.has(a.type) ? "meetings" : null;
+        if (!field) continue;
+        const b = buckets.get(dayKey(a.occurredAt, org.timezone));
+        if (b) b[field] += 1;
+        else if (a.occurredAt < weekStart) previousWeek += 1;
+      }
+      const daysOut = [...buckets.values()];
+      const thisWeek = daysOut.reduce((n, d) => n + d.calls + d.emails + d.meetings, 0);
+      activity = { days: daysOut, total: thisWeek, change: pct(thisWeek, previousWeek) };
+
+      const items = myTasks.map((t) => toTaskItem(t, now));
+      tasks = {
+        today: items.filter((t) => t.dueAt! >= startOfToday && t.dueAt! < startOfTomorrow),
+        week: items.filter((t) => t.dueAt! >= startOfToday),
+        overdue: items.filter((t) => t.dueAt! < startOfToday),
+      };
+    }
+
+    return { currency, timezone: org.timezone, generatedAt: now, opportunities, leads, activity, tasks };
   }),
 });

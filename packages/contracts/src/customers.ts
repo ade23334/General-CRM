@@ -119,3 +119,9 @@ export const identifierAddSchema = z.object({
 export type IdentifierAddInput = z.input<typeof identifierAddSchema>;
 
 export const byChildIdSchema = z.object({ id: idSchema });
+
+export const customerActivityQuerySchema = z.object({
+  id: idSchema,
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(50).default(20),
+});

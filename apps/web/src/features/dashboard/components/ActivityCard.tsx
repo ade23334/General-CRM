@@ -1,25 +1,25 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import type { DashboardLeads } from "../types";
-import { Card, CardHeader, CardLink } from "./Card";
+import type { DashboardActivity } from "../types";
+import { Card, CardHeader } from "./Card";
 
 const series = [
-  { key: "newLeads", label: "New leads", fill: "bg-chart-1" },
-  { key: "firstContacts", label: "First contacts", fill: "bg-chart-3" },
-  { key: "conversions", label: "Conversions", fill: "bg-chart-5" },
+  { key: "calls", label: "Calls", fill: "bg-chart-1" },
+  { key: "emails", label: "Emails", fill: "bg-chart-3" },
+  { key: "meetings", label: "Meetings", fill: "bg-chart-5" },
 ] as const;
 
 const PLOT_HEIGHT = 168;
 const weekday = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
 
-export default function ActivityCard({ data }: { data: DashboardLeads["activity"] }) {
+export default function ActivityCard({ data }: { data: DashboardActivity }) {
   const [hovered, setHovered] = useState<number | null>(null);
-  const totals = data.days.map((d) => d.newLeads + d.firstContacts + d.conversions);
+  const totals = data.days.map((d) => d.calls + d.emails + d.meetings);
   const max = Math.max(1, ...totals);
 
   return (
     <Card className="flex flex-col p-6 sm:p-8">
-      <CardHeader title="Lead activity" subtitle="Team activity · Last 7 days" action={<CardLink to="/leads">Leads</CardLink>} />
+      <CardHeader title="Sales activity" subtitle="Team activity · Last 7 days" />
 
       <p className="mt-6 flex items-baseline gap-3">
         <span className="text-[2.5rem] font-bold leading-none tracking-tight text-ink">{data.total}</span>
@@ -27,7 +27,7 @@ export default function ActivityCard({ data }: { data: DashboardLeads["activity"
         {data.change != null && data.change !== 0 && (
           <span className={`flex items-center gap-0.5 text-sm font-medium ${data.change > 0 ? "text-positive" : "text-danger"}`}>
             {data.change > 0 ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />}
-            {Math.abs(data.change)}% vs previous 7 days
+            {Math.abs(data.change)}%
           </span>
         )}
       </p>
@@ -55,7 +55,7 @@ export default function ActivityCard({ data }: { data: DashboardLeads["activity"
               )}
 
               {hovered === i && (
-                <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-40 -translate-x-1/2 rounded-lg border border-line bg-white p-3 text-xs shadow-lg">
+                <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-36 -translate-x-1/2 rounded-lg border border-line bg-white p-3 text-xs shadow-lg">
                   <p className="mb-1.5 font-semibold text-ink">
                     {weekday(d.day)} · {totals[i]} total
                   </p>
@@ -88,9 +88,10 @@ export default function ActivityCard({ data }: { data: DashboardLeads["activity"
           </li>
         ))}
       </ul>
+      <p className="mt-2 text-xs text-ink-muted">Meetings include field and branch visits.</p>
 
       <table className="sr-only">
-        <caption>Lead activity by day, last 7 days</caption>
+        <caption>Team activity by day, last 7 days</caption>
         <thead>
           <tr>
             <th>Day</th>

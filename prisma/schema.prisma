@@ -94,6 +94,15 @@ enum TaskPriority {
   @@schema("crm")
 }
 
+enum TaskRecurrence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+
+  @@schema("crm")
+}
+
 enum ActivityType {
   CALL
   EMAIL
@@ -888,24 +897,27 @@ model Opportunity {
 }
 
 model Task {
-  id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @db.Uuid
-  branchId       String?      @db.Uuid
-  createdById    String       @db.Uuid
-  assignedToId   String?      @db.Uuid
-  leadId         String?      @db.Uuid
-  customerId     String?      @db.Uuid
-  opportunityId  String?      @db.Uuid
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  branchId       String?        @db.Uuid
+  createdById    String         @db.Uuid
+  assignedToId   String?        @db.Uuid
+  leadId         String?        @db.Uuid
+  customerId     String?        @db.Uuid
+  opportunityId  String?        @db.Uuid
   reference      String
   title          String
   description    String?
-  status         TaskStatus   @default(OPEN)
-  priority       TaskPriority @default(NORMAL)
-  dueAt          DateTime?    @db.Timestamptz(6)
-  completedAt    DateTime?    @db.Timestamptz(6)
-  reminderAt     DateTime?    @db.Timestamptz(6)
-  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+  status         TaskStatus     @default(OPEN)
+  priority       TaskPriority   @default(NORMAL)
+  /// What kind of work this is; a completed CALL/MEETING/FIELD_VISIT task can be logged as an Activity.
+  type           ActivityType   @default(OTHER)
+  recurrence     TaskRecurrence @default(NONE)
+  dueAt          DateTime?      @db.Timestamptz(6)
+  completedAt    DateTime?      @db.Timestamptz(6)
+  reminderAt     DateTime?      @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -914,6 +926,7 @@ model Task {
   lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
   customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  activities   Activity[]
 
   @@unique([organizationId, reference])
   @@index([organizationId, assignedToId, status, dueAt])
@@ -936,6 +949,8 @@ model Activity {
   occurredAt      DateTime     @default(now()) @db.Timestamptz(6)
   durationMinutes Int?
   outcome         String?
+  /// The task this activity completed, if any.
+  taskId          String?      @db.Uuid
   createdAt       DateTime     @default(now()) @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -945,10 +960,13 @@ model Activity {
   lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
   customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  task         Task?        @relation(fields: [taskId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, occurredAt])
   @@index([organizationId, customerId, occurredAt])
   @@index([organizationId, leadId, occurredAt])
+  @@index([organizationId, opportunityId, occurredAt])
+  @@index([organizationId, createdById, occurredAt])
   @@schema("crm")
 }
 

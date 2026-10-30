@@ -390,7 +390,7 @@ function FirstContactForm({ lead, register, onSaved }: { lead: LeadData; registe
         <Field label="Outcome" htmlFor="fc-outcome" required error={errors.firstContactOutcome} className="sm:col-span-2" hint="What was discussed and agreed">
           <Textarea id="fc-outcome" value={values.firstContactOutcome} onChange={(e) => patch({ firstContactOutcome: e.target.value })} className="min-h-20" />
         </Field>
-        <Field label="Next follow-up" htmlFor="fc-next" error={errors.nextFollowUpAt}>
+        <Field label="Next follow-up" htmlFor="fc-next" error={errors.nextFollowUpAt} hint="Creates a follow-up call task for the lead owner, due 09:00 that day.">
           <Input id="fc-next" type="date" value={values.nextFollowUpAt} onChange={(e) => patch({ nextFollowUpAt: e.target.value })} />
         </Field>
       </div>

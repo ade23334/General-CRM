@@ -7,6 +7,7 @@ import {
   byIdSchema,
   contactInputSchema,
   contactUpdateSchema,
+  customerActivityQuerySchema,
   customerCreateSchema,
   customerListQuerySchema,
   customerOptionsQuerySchema,
@@ -37,6 +38,54 @@ async function scopedCustomer(db: Db, user: SessionUser, id: string) {
 const userName = (u: { id: string; firstName: string; lastName: string } | null) => (u ? { id: u.id, name: fullName(u) } : null);
 
 export const customersRouter = router({
+  /**
+   * Audit timeline for a customer: events on the customer itself (contacts, addresses, identifiers and
+   * tags are audited against the customer), its converted lead(s) and its opportunities.
+   * before/after/metadata are never returned: they can hold personal data.
+   */
+  activity: read.input(customerActivityQuerySchema).query(async ({ ctx, input }) => {
+    const customer = await scopedCustomer(ctx.prisma, ctx.user, input.id);
+    const [leads, opportunities] = await Promise.all([
+      ctx.prisma.lead.findMany({ where: { convertedCustomerId: customer.id, organizationId: ctx.user.organizationId }, select: { id: true } }),
+      ctx.prisma.opportunity.findMany({ where: { customerId: customer.id, organizationId: ctx.user.organizationId }, select: { id: true } }),
+    ]);
+    const where = {
+      organizationId: ctx.user.organizationId,
+      entityId: { in: [customer.id, ...leads.map((l) => l.id), ...opportunities.map((o) => o.id)] },
+    };
+    const [rows, total] = await Promise.all([
+      ctx.prisma.auditEvent.findMany({
+        where,
+        select: {
+          id: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          severity: true,
+          occurredAt: true,
+          actor: { select: { id: true, firstName: true, lastName: true } },
+        },
+        orderBy: { occurredAt: "desc" },
+        ...page(input),
+      }),
+      ctx.prisma.auditEvent.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        action: r.action,
+        entityType: r.entityType,
+        entityId: r.entityId,
+        severity: r.severity,
+        occurredAt: r.occurredAt,
+        actor: userName(r.actor),
+      })),
+      total,
+      page: input.page,
+      pageSize: input.pageSize,
+    };
+  }),
+
   list: read.input(customerListQuerySchema).query(async ({ ctx, input }) => {
     const search = input.search?.trim();
     const phoneSearch = search ? normalizePhone(search) : null;

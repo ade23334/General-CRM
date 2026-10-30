@@ -11,6 +11,7 @@ import LeadsModule from "./features/leads";
 import LmsModule from "./features/lms";
 import OpportunitiesModule from "./features/opportunities";
 import SettingsModule from "./features/settings";
+import TasksModule from "./features/tasks";
 import UsersModule from "./features/users";
 import PlaceholderPage from "./pages/PlaceholderPage";
 
@@ -19,6 +20,7 @@ const modules: Record<string, () => React.JSX.Element> = {
   "/leads": LeadsModule,
   "/customers": CustomersModule,
   "/opportunities": OpportunitiesModule,
+  "/tasks": TasksModule,
   "/users": UsersModule,
   "/branches": BranchesModule,
   "/settings": SettingsModule,

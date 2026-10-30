@@ -35,6 +35,7 @@ import { fullName, generateReference, money, normalizeEmail, normalizePhone, pag
 import { assertOwner, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "../customers/customers.service.js";
 import { createOpportunity, findActiveService } from "../opportunities/opportunities.service.js";
 import { getJourneyChecklists, getPipelineStages } from "../settings/settings.service.js";
+import { cancelFollowUpTask, syncFollowUpTask } from "./followups.js";
 import { findChecklistItem, mergeServiceDetails, nextPhase, phaseBlockers, phaseLabel, previousPhase, readDetails, readProgress } from "./journey.js";
 
 const read = permissionProcedure("leads.read");
@@ -473,6 +474,7 @@ export const leadsRouter = router({
     };
     await ctx.prisma.$transaction(async (tx) => {
       await tx.lead.update({ where: { id: existing.id }, data });
+      await syncFollowUpTask(tx, ctx, existing, data.nextFollowUpAt);
       await audit(
         ctx,
         {
@@ -669,6 +671,7 @@ export const leadsRouter = router({
           disqualificationReason: input.outcome === "DISQUALIFIED" ? input.reason : null,
         },
       });
+      await cancelFollowUpTask(tx, ctx, existing.id, input.outcome === "LOST" ? "Lead marked lost" : "Lead disqualified");
       await audit(
         ctx,
         {
@@ -829,6 +832,7 @@ export const leadsRouter = router({
           });
         }
         await tx.lead.update({ where: { id: lead.id }, data: { convertedCustomerId: customer.id } });
+        await cancelFollowUpTask(tx, ctx, lead.id, "Lead converted to a customer");
         await recomputeCompleteness(tx, customer.id);
         await audit(
           ctx,

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronRight, CircleHelp, LogOut, Menu, Search } from "lucide-react";
+import { ChevronRight, CircleHelp, LogOut, Menu, Search } from "lucide-react";
 import { useTRPC } from "@/lib/trpc";
+import ReminderBell from "@/features/tasks/ReminderBell";
 import { navItems } from "./nav";
 
 function UserMenu() {
@@ -107,13 +108,7 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
         <button className="grid size-9 place-items-center rounded-full text-ink-muted hover:bg-surface hover:text-ink" aria-label="Help">
           <CircleHelp className="size-5" />
         </button>
-        <button
-          className="relative grid size-9 place-items-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
-          aria-label="Notifications (unread)"
-        >
-          <Bell className="size-5" />
-          <span className="absolute right-2 top-1.5 size-2 rounded-full bg-brand-red ring-2 ring-white" />
-        </button>
+        <ReminderBell />
         <div className="hidden h-8 w-px bg-line sm:block" aria-hidden />
         <UserMenu />
       </div>

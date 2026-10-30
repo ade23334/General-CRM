@@ -34,11 +34,12 @@ The CRM may display a read-only loan summary received from the LMS. It must not 
 ## 2. Technology baseline
 
 - **Frontend:** React + TypeScript.
-- **Backend:** Node.js + TypeScript (REST API; keep business rules on the server).
+- **Backend:** Node.js + TypeScript, Express hosting a tRPC v11 API at `/api/trpc` (keep business rules on the server).
 - **Database:** Neon PostgreSQL.
 - **ORM:** Prisma.
 - **Validation:** Zod or an equivalent runtime validation library.
-- **API contract:** OpenAPI/Swagger.
+- **API contract:** tRPC router types (`AppRouter`) shared with the web app; Zod input schemas in `packages/contracts`. Plain HTTP routes are kept only for health checks and external callers such as LMS webhooks.
+- **Data fetching:** TanStack Query via `@trpc/tanstack-react-query`.
 - **UI:** Tailwind CSS + shadcn/ui (or an agreed equivalent).
 - **File storage:** Private S3-compatible object storage; do not store uploaded files in PostgreSQL or expose public bucket URLs.
 - **Background processing:** A durable job/queue mechanism for notifications, workflows and LMS synchronisation. Do not rely on in-process timers for critical jobs.

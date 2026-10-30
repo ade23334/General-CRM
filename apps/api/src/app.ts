@@ -1,0 +1,39 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { env } from "./config/env.js";
+import { correlationId } from "./middleware/correlation-id.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import { prisma } from "./lib/prisma.js";
+import { appRouter } from "./trpc/router.js";
+import { createContext } from "./trpc/context.js";
+
+export const app = express();
+
+app.disable("x-powered-by");
+app.use(helmet());
+app.use(cors({ origin: [env.APP_URL], credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(correlationId);
+
+// Plain HTTP for infrastructure probes; LMS webhooks will also live outside tRPC.
+app.get("/health", async (_req, res) => {
+  await prisma.$queryRaw`SELECT 1`;
+  res.json({ status: "ok" });
+});
+
+app.use(
+  "/api/trpc",
+  createExpressMiddleware({
+    router: appRouter,
+    createContext,
+    onError({ error, path, ctx }) {
+      if (error.code === "INTERNAL_SERVER_ERROR") {
+        console.error({ correlationId: ctx?.correlationId, path, err: error.cause ?? error });
+      }
+    },
+  }),
+);
+
+app.use(errorHandler);

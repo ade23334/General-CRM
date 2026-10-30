@@ -116,6 +116,8 @@ packages/contracts/src/           # the module's Zod input/output schemas
 - Frank's modules, first version: Leads, Customers (with encrypted identity numbers), Opportunities (board and list), Users & roles, Branches & departments, Settings (institution, lead sources, pipeline stages, tags), Audit log viewer with append-only enforcement in PostgreSQL, and LMS integration (signed webhook, read-only loan snapshots, event retry).
 - `opportunities.pipelineSummary` is ready for wiring the dashboard's pipeline card to real data.
 - Lead journey in five fixed phases (Capture → First contact → Needs assessment → Qualification → Conversion). Each phase has its own section and an admin-editable checklist; the server blocks moving on until required fields and checklist items are done, and amounts/terms must fall within the chosen service's limits. Conversion creates the customer and, optionally, an opportunity.
+- Permission management in Users & roles: employee types (each user has one, with default permissions), groups (formerly roles), individual GRANT/DENY exceptions with reason and optional expiry, a permissions matrix and a "who has this" view. Effective permissions = employee type + groups + grants − denials (deny wins), computed in one place (`apps/api/src/modules/auth/permissions.ts`) and enforced on every request. A lock-out guard keeps at least one active user able to manage permissions.
+- Service-driven lead forms: each service (see "Services" at the end of this README) defines extra lead fields per phase and the documents/requirements ticked in Qualification, with conditions such as "collateral only for non-MOU SME clients". Edited in Settings → Services → (service); the same rules (`packages/contracts/src/services.ts`) drive the form and the server-side phase blockers.
 - Settings: services catalogue (loans, savings, insurance with amount/term limits), admin-managed dropdown lists (loss and disqualification reasons, contact relationships, address types, loan purposes), lead journey checklist editor, lead sources, pipeline stages, tags and institution profile.
 
 ### Module ownership
@@ -273,3 +275,56 @@ Add-ons
 1. Vehicle Finance
 2. SMEs
 3. 
+
+### Services
+1. Payroll Backed Loans
+    Requirements 
+    1. 3 months latest payslips
+    2. 3 months Bank Statement 
+    3. National Registeration ID
+    4. Work ID, where applicable
+    5. A signed loan pre-approval form 
+
+2. SME Financing 
+    Requirements 
+    1. PACRA registeration 
+    2. ZRA tax clearance
+    3. Active Bank Account
+    4. Collateral (For Non-MOU Clients)
+
+3. Gulani Loans 
+    Requirements 
+    1. 3 latest payslips
+    2. NRC 
+    3. Work ID, Where applicable 
+    4. 3 latest Bank statements 
+    5. Letter from Employer 
+    6. Valid Quotation
+
+4. Term Deposits 
+    Requirement 
+    1. Completed KYC Form (Individual or Corporate)
+    2. Uploaded KYC Form 
+
+5. Salary Advances
+    Requirement 
+    1. 3 latest Payslips
+    2. Letter From Employer
+    3. 3 latest Bank Statements 
+
+6. Zipake
+    Requirement 
+    1. Active Airtel Money Account 
+    2. Valid NRC
+    3. Minimum Deposit Amount 
+
+7. Vehicle Assets Financing
+    Requirements 
+    1. Valid National ID
+    2. Proof of income for employed applicants 
+    3. Business registeration documents for SMEs
+    4. Recent bank statements/finance records 
+    5. Vehicle documentation, including ownership aand valuation requirements where applicable 
+    6. Customer's minimum required contribution 
+    7. Additional security or documentation were determined by MFZ's credit assessmet.
+    

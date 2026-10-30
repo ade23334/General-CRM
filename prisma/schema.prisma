@@ -248,6 +248,13 @@ enum WorkflowRunStatus {
   @@schema("crm")
 }
 
+enum PermissionEffect {
+  GRANT
+  DENY
+
+  @@schema("core")
+}
+
 enum AuditSeverity {
   INFO
   WARNING
@@ -297,31 +304,33 @@ model Organization {
   createdAt DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @db.Timestamptz(6)
 
-  branches          Branch[]
-  departments       Department[]
-  users             User[]
-  roles             Role[]
-  leadSources       LeadSource[]
-  services          Service[]
-  lookupValues      LookupValue[]
-  leads             Lead[]
-  customers         Customer[]
-  opportunities     Opportunity[]
-  tasks             Task[]
-  activities        Activity[]
-  messages          CommunicationMessage[]
-  campaigns         Campaign[]
-  tickets           SupportTicket[]
-  documents         CustomerDocument[]
-  lmsLinks          LmsCustomerLink[]
-  loanSnapshots     LmsLoanSnapshot[]
-  integrationEvents IntegrationEvent[]
-  notifications     Notification[]
-  workflows         WorkflowDefinition[]
-  workflowRuns      WorkflowExecution[]
-  auditEvents       AuditEvent[]
-  tags              Tag[]
-  settings          SystemSetting[]
+  branches            Branch[]
+  departments         Department[]
+  users               User[]
+  roles               Role[]
+  employeeTypes       EmployeeType[]
+  permissionOverrides UserPermissionOverride[]
+  leadSources         LeadSource[]
+  services            Service[]
+  lookupValues        LookupValue[]
+  leads               Lead[]
+  customers           Customer[]
+  opportunities       Opportunity[]
+  tasks               Task[]
+  activities          Activity[]
+  messages            CommunicationMessage[]
+  campaigns           Campaign[]
+  tickets             SupportTicket[]
+  documents           CustomerDocument[]
+  lmsLinks            LmsCustomerLink[]
+  loanSnapshots       LmsLoanSnapshot[]
+  integrationEvents   IntegrationEvent[]
+  notifications       Notification[]
+  workflows           WorkflowDefinition[]
+  workflowRuns        WorkflowExecution[]
+  auditEvents         AuditEvent[]
+  tags                Tag[]
+  settings            SystemSetting[]
 
   @@index([status])
   @@schema("core")
@@ -384,6 +393,7 @@ model User {
   organizationId    String     @db.Uuid
   branchId          String?    @db.Uuid
   departmentId      String?    @db.Uuid
+  employeeTypeId    String?    @db.Uuid
   email             String
   normalizedEmail   String
   passwordHash      String?
@@ -429,6 +439,9 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   sessions                UserSession[]
+  employeeType            EmployeeType?            @relation(fields: [employeeTypeId], references: [id], onDelete: Restrict)
+  permissionOverrides     UserPermissionOverride[] @relation("OverrideUser")
+  overridesGranted        UserPermissionOverride[] @relation("OverrideGrantedBy")
 
   @@unique([organizationId, id])
   @@unique([organizationId, normalizedEmail])
@@ -476,10 +489,12 @@ model Role {
 }
 
 model Permission {
-  id          String           @id @default(uuid()) @db.Uuid
-  code        String           @unique
-  description String?
-  roles       RolePermission[]
+  id            String                   @id @default(uuid()) @db.Uuid
+  code          String                   @unique
+  description   String?
+  roles         RolePermission[]
+  employeeTypes EmployeeTypePermission[]
+  overrides     UserPermissionOverride[]
 
   @@schema("core")
 }
@@ -610,6 +625,10 @@ model Lead {
   journeyPhase           LeadJourneyPhase @default(CAPTURE)
   /// Checklist progress keyed by checklist item id: { "<id>": { "doneAt": ISO, "doneById": uuid } }
   journeyChecklist       Json             @default("{}")
+  /// Values for the selected service's form fields, keyed by field key
+  serviceDetails         Json             @default("{}")
+  /// Requirement progress keyed by requirement id: { "<id>": { "doneAt": ISO, "doneById": uuid } }
+  serviceRequirements    Json             @default("{}")
   serviceId              String?          @db.Uuid
   requestedTermMonths    Int?
   loanPurposeId          String?          @db.Uuid
@@ -1280,6 +1299,10 @@ model Service {
   maxAmount      Decimal?        @db.Decimal(19, 4)
   minTermMonths  Int?
   maxTermMonths  Int?
+  /// Service-specific lead form fields (see ServiceField in packages/contracts/src/services.ts)
+  formFields     Json            @default("[]")
+  /// Documents/conditions required before qualification (see ServiceRequirement)
+  requirements   Json            @default("[]")
   sortOrder      Int             @default(0)
   isActive       Boolean         @default(true)
   createdAt      DateTime        @default(now()) @db.Timestamptz(6)
@@ -1313,5 +1336,61 @@ model LookupValue {
 
   @@unique([organizationId, listKey, code])
   @@index([organizationId, listKey, isActive, sortOrder])
+  @@schema("core")
+}
+
+/// Job category such as Loan officer or Branch manager. Every user has one; it carries default permissions.
+model EmployeeType {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  name           String
+  description    String?
+  sortOrder      Int      @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  users        User[]
+  permissions  EmployeeTypePermission[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@schema("core")
+}
+
+model EmployeeTypePermission {
+  id             String @id @default(uuid()) @db.Uuid
+  employeeTypeId String @db.Uuid
+  permissionId   String @db.Uuid
+
+  employeeType EmployeeType @relation(fields: [employeeTypeId], references: [id], onDelete: Cascade)
+  permission   Permission   @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeTypeId, permissionId])
+  @@index([permissionId])
+  @@schema("core")
+}
+
+/// Per-user exception on top of employee type and groups. DENY always wins. Expired rows are ignored.
+model UserPermissionOverride {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  userId         String           @db.Uuid
+  permissionId   String           @db.Uuid
+  effect         PermissionEffect
+  reason         String
+  expiresAt      DateTime?        @db.Timestamptz(6)
+  grantedById    String           @db.Uuid
+  createdAt      DateTime         @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation("OverrideUser", fields: [userId], references: [id], onDelete: Restrict)
+  grantedBy    User         @relation("OverrideGrantedBy", fields: [grantedById], references: [id], onDelete: Restrict)
+  permission   Permission   @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, permissionId])
+  @@index([organizationId, permissionId])
   @@schema("core")
 }

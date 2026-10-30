@@ -11,6 +11,7 @@ export * from "./opportunities.js";
 export * from "./audit.js";
 export * from "./lms.js";
 export * from "./journey.js";
+export * from "./services.js";
 
 export const loginInputSchema = z.object({
   email: z.string().trim().email().max(254),

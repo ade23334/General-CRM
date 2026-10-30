@@ -11,6 +11,7 @@ export interface UserFormValues {
   phone: string;
   branchId: string;
   departmentId: string;
+  employeeTypeId: string;
   branchIds: string[];
   roleIds: string[];
 }
@@ -22,6 +23,7 @@ export const emptyUserForm: UserFormValues = {
   phone: "",
   branchId: "",
   departmentId: "",
+  employeeTypeId: "",
   branchIds: [],
   roleIds: [],
 };
@@ -49,6 +51,7 @@ export function UserFormFields({
   const branches = useQuery(trpc.branches.options.queryOptions());
   const departments = useQuery({ ...trpc.branches.departments.list.queryOptions({}), enabled: can("branches.manage") });
   const roles = useQuery(trpc.users.roles.list.queryOptions());
+  const types = useQuery(trpc.users.employeeTypes.list.queryOptions());
   const set = (k: keyof UserFormValues) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const canAssignRoles = can("roles.manage");
 
@@ -71,6 +74,26 @@ export function UserFormFields({
           <Input id="u-email" type="email" value={value.email} onChange={set("email")} autoComplete="off" />
         </Field>
       )}
+      <Field
+        label="Employee type"
+        htmlFor="u-type"
+        required
+        error={errors.employeeTypeId}
+        hint={mode === "edit" && !canAssignRoles ? "Only users who can manage permissions may change this." : "Sets their default permissions."}
+        className="sm:col-span-2"
+      >
+        <Select id="u-type" value={value.employeeTypeId} disabled={mode === "edit" && !canAssignRoles} onChange={set("employeeTypeId")}>
+          <option value="">Choose an employee type</option>
+          {types.data
+            ?.filter((t) => t.isActive || t.id === value.employeeTypeId)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.isActive ? "" : " (inactive)"}
+              </option>
+            ))}
+        </Select>
+      </Field>
       <Field label="Phone" htmlFor="u-phone" error={errors.phone}>
         <Input id="u-phone" type="tel" value={value.phone} onChange={set("phone")} />
       </Field>
@@ -118,8 +141,8 @@ export function UserFormFields({
       )}
 
       <fieldset className="sm:col-span-2">
-        <legend className="text-sm font-medium text-ink">Roles</legend>
-        {!canAssignRoles && <p className="mb-2 text-xs text-ink-muted">Only users who can manage roles may change these.</p>}
+        <legend className="text-sm font-medium text-ink">Groups</legend>
+        {!canAssignRoles && <p className="mb-2 text-xs text-ink-muted">Only users who can manage permissions may change these.</p>}
         {errors.roleIds && <p className="mb-2 text-xs text-danger">{errors.roleIds}</p>}
         <div className="grid gap-2 sm:grid-cols-2">
           {roles.data?.map((r) => (

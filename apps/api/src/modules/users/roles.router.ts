@@ -45,7 +45,7 @@ export const rolesRouter = router({
           return role;
         });
       } catch (err) {
-        if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `A role with code ${input.code} already exists.` });
+        if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `A group with code ${input.code} already exists.` });
         throw err;
       }
     }),
@@ -61,7 +61,7 @@ export const rolesRouter = router({
         "Role",
       );
       if (before.isSystem && (input.code !== before.code || input.name !== before.name)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "System roles can't be renamed." });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "System groups can't be renamed." });
       }
       const beforePerms = before.permissions.map((p) => p.permission.code).sort();
 
@@ -93,7 +93,7 @@ export const rolesRouter = router({
           return role;
         });
       } catch (err) {
-        if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `A role with code ${input.code} already exists.` });
+        if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `A group with code ${input.code} already exists.` });
         throw err;
       }
     }),

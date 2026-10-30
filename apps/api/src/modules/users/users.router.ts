@@ -7,14 +7,22 @@ import { audit } from "../../lib/audit.js";
 import { isUniqueViolation, normalizeEmail, page } from "../../lib/records.js";
 import { found, orgScope } from "../../lib/scope.js";
 import { hashPassword } from "../auth/password.js";
+import { effectivePermissionsProcedure, employeeTypesRouter, overridesRouter, permissionsRouter } from "./permissions.router.js";
 import { rolesRouter } from "./roles.router.js";
-import { assertOrgReferences, assertRoleManagerRemains, generateTemporaryPassword } from "./users.service.js";
+import {
+  activeEmployeeType,
+  assertOrgReferences,
+  assertRoleManagerRemains,
+  assertTypeWithinCaller,
+  generateTemporaryPassword,
+} from "./users.service.js";
 
 const canManageRoles = (user: SessionUser) => user.permissions.includes("roles.manage");
 
 const userInclude = {
   branch: { select: { id: true, name: true, code: true } },
   department: { select: { id: true, name: true } },
+  employeeType: { select: { id: true, name: true, code: true, isActive: true } },
   roles: { include: { role: { select: { id: true, name: true, code: true } } } },
   branchAccess: { include: { branch: { select: { id: true, name: true, code: true } } } },
 } satisfies Prisma.UserInclude;
@@ -36,6 +44,7 @@ function toUserDto(u: UserWithRelations) {
     createdAt: u.createdAt,
     branch: u.branch,
     department: u.department,
+    employeeType: u.employeeType,
     roles: u.roles.map((r) => r.role),
     extraBranches: u.branchAccess.map((a) => a.branch),
   };
@@ -48,6 +57,7 @@ const auditSnapshot = (u: UserWithRelations) => ({
   status: u.status,
   branchId: u.branchId,
   departmentId: u.departmentId,
+  employeeType: u.employeeType?.code ?? null,
   roles: u.roles.map((r) => r.role.code).sort(),
   branchIds: u.branchAccess.map((a) => a.branchId).sort(),
 });
@@ -111,9 +121,11 @@ export const usersRouter = router({
     .input(userCreateSchema)
     .mutation(async ({ ctx, input }) => {
       if (input.roleIds?.length && !canManageRoles(ctx.user)) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to assign roles." });
+        throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to assign groups." });
       }
       const orgId = ctx.user.organizationId;
+      const employeeType = await activeEmployeeType(ctx.prisma, orgId, input.employeeTypeId);
+      if (!canManageRoles(ctx.user)) assertTypeWithinCaller(employeeType, ctx.user.permissions);
       const extraBranchIds = [...new Set(input.branchIds)].filter((b) => b !== input.branchId);
       await assertOrgReferences(ctx.prisma, orgId, {
         branchIds: [...extraBranchIds, ...(input.branchId ? [input.branchId] : [])],
@@ -138,6 +150,7 @@ export const usersRouter = router({
               phone: input.phone ?? null,
               branchId: input.branchId ?? null,
               departmentId: input.departmentId ?? null,
+              employeeTypeId: employeeType.id,
               status: "ACTIVE",
             },
           });
@@ -172,8 +185,15 @@ export const usersRouter = router({
         const current = before.roles.map((r) => r.roleId).sort().join();
         const next = [...new Set(input.roleIds)].sort().join();
         if (current !== next && !canManageRoles(ctx.user)) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to change roles." });
+          throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to change groups." });
         }
+      }
+      const changeType = !!input.employeeTypeId && input.employeeTypeId !== before.employeeTypeId;
+      if (changeType) {
+        if (!canManageRoles(ctx.user)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to change employee types." });
+        }
+        await activeEmployeeType(ctx.prisma, orgId, input.employeeTypeId!);
       }
       const extraBranchIds = [...new Set(input.branchIds)].filter((b) => b !== input.branchId);
       await assertOrgReferences(ctx.prisma, orgId, {
@@ -191,6 +211,7 @@ export const usersRouter = router({
             phone: input.phone ?? null,
             branchId: input.branchId ?? null,
             departmentId: input.departmentId ?? null,
+            ...(changeType ? { employeeTypeId: input.employeeTypeId } : {}),
           },
         });
         await tx.userBranchAccess.deleteMany({ where: { userId: input.id, branchId: { notIn: extraBranchIds } } });
@@ -206,12 +227,19 @@ export const usersRouter = router({
           if (roleIds.length) {
             await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: input.id, roleId })), skipDuplicates: true });
           }
-          await assertRoleManagerRemains(tx, orgId);
         }
+        if (changeType || (changeRoles && canManageRoles(ctx.user))) await assertRoleManagerRemains(tx, orgId);
         const after = await tx.user.findUniqueOrThrow({ where: { id: input.id }, include: userInclude });
         await audit(
           ctx,
-          { action: "user.updated", entityType: "User", entityId: input.id, severity: changeRoles ? "WARNING" : "INFO", before: auditSnapshot(before), after: auditSnapshot(after) },
+          {
+            action: "user.updated",
+            entityType: "User",
+            entityId: input.id,
+            severity: changeRoles || changeType ? "WARNING" : "INFO",
+            before: auditSnapshot(before),
+            after: auditSnapshot(after),
+          },
           tx,
         );
         return after;
@@ -271,5 +299,12 @@ export const usersRouter = router({
       return { temporaryPassword };
     }),
 
+  /** Effective permissions with their sources (employee type, groups, individual exceptions). */
+  effectivePermissions: effectivePermissionsProcedure,
+
+  /** Groups (stored as roles). */
   roles: rolesRouter,
+  employeeTypes: employeeTypesRouter,
+  permissions: permissionsRouter,
+  overrides: overridesRouter,
 });

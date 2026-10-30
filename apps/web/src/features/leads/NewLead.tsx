@@ -7,6 +7,8 @@ import { Button, ErrorNotice, PageHeader, Panel } from "@/components/ui";
 import { useTRPC } from "@/lib/trpc";
 import { DuplicateWarning, fieldErrors, formError } from "../customers/shared";
 import { AssignmentFields, CaptureFields, emptyLead, type NewLeadValues } from "./LeadFormFields";
+import { useServices } from "./lookups";
+import { hasFieldErrors, phaseDetails } from "./ServiceFields";
 
 /** Creating a lead is phase 1 of the journey (Capture). */
 export default function NewLead() {
@@ -30,10 +32,15 @@ export default function NewLead() {
     }),
   );
 
-  const submit = (confirmDuplicate: boolean) => create.mutate({ ...values, confirmDuplicate });
+  const services = useServices();
+  const fields = services.data?.find((s) => s.id === values.serviceId)?.formFields ?? [];
+  // Only the answers to questions currently shown are sent; the server validates them again.
+  const submit = (confirmDuplicate: boolean) =>
+    create.mutate({ ...values, serviceDetails: phaseDetails(fields, values.serviceDetails, "CAPTURE"), confirmDuplicate });
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (hasFieldErrors(fields, values.serviceDetails, "CAPTURE")) return; // inline errors are already shown
     setDuplicates(null);
     submit(false);
   }

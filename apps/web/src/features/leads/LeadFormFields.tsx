@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { CUSTOMER_TYPES, LEAD_TEMPERATURES, type CustomerType, type LeadTemperature } from "@mfcrm/contracts";
+import { CUSTOMER_TYPES, LEAD_TEMPERATURES, type CustomerType, type LeadTemperature, type ServiceDetails, type ServiceField } from "@mfcrm/contracts";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { humanize } from "@/lib/format";
 import { useTRPC } from "@/lib/trpc";
 import { amountLimitText, ServiceSelect, termLimitText, useServices } from "./lookups";
+import { answersHiddenBySwitch, ServiceFieldsGroup } from "./ServiceFields";
 
 /** Phase 1 — Capture. */
 export interface CaptureValues {
@@ -17,6 +18,8 @@ export interface CaptureValues {
   serviceId: string;
   temperature: LeadTemperature;
   notes: string;
+  /** Answers to the selected service's own questions, keyed by field key. */
+  serviceDetails: ServiceDetails;
 }
 
 export interface NewLeadValues extends CaptureValues {
@@ -35,6 +38,7 @@ export const emptyLead: NewLeadValues = {
   serviceId: "",
   temperature: "WARM",
   notes: "",
+  serviceDetails: {},
   ownerId: "",
   branchId: "",
 };
@@ -49,7 +53,7 @@ export function CaptureFields<T extends CaptureValues>({
   values: T;
   onChange: (patch: Partial<T>) => void;
   errors: Record<string, string>;
-  currentService?: { id: string; name: string } | null;
+  currentService?: { id: string; name: string; description?: string | null; formFields?: ServiceField[] } | null;
 }) {
   const trpc = useTRPC();
   const sources = useQuery(trpc.settings.leadSourceOptions.queryOptions());
@@ -57,6 +61,17 @@ export function CaptureFields<T extends CaptureValues>({
   const set = (key: keyof CaptureValues) => (e: { target: { value: string } }) => onChange({ [key]: e.target.value } as Partial<T>);
   const selected = services.data?.find((s) => s.id === values.serviceId);
   const limits = selected ? [amountLimitText(selected), termLimitText(selected)].filter(Boolean).join(" · ") : "";
+  // A deactivated current service isn't in the options list, so fall back to the lead's own copy.
+  const fieldsFor = (serviceId: string): ServiceField[] =>
+    services.data?.find((s) => s.id === serviceId)?.formFields ?? (currentService?.id === serviceId ? (currentService.formFields ?? []) : []);
+  const fields = fieldsFor(values.serviceId);
+  const description = selected?.description ?? (currentService?.id === values.serviceId ? currentService.description : null);
+  const hidden =
+    currentService && values.serviceId && values.serviceId !== currentService.id
+      ? answersHiddenBySwitch(fieldsFor(currentService.id), fields, values.serviceDetails)
+      : [];
+  const setDetail = (key: string, value: ServiceDetails[string]) =>
+    onChange({ serviceDetails: { ...values.serviceDetails, [key]: value } } as Partial<T>);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -98,7 +113,16 @@ export function CaptureFields<T extends CaptureValues>({
 
       <Field label="Service wanted" htmlFor="serviceId" required error={errors.serviceId} hint={limits || undefined} className="sm:col-span-2">
         <ServiceSelect id="serviceId" value={values.serviceId} onChange={(serviceId) => onChange({ serviceId } as Partial<T>)} current={currentService} required />
+        {description && <p className="mt-1.5 text-sm text-ink-muted">{description}</p>}
       </Field>
+
+      {hidden.length > 0 && (
+        <p role="status" className="rounded-lg border border-[#f6dfb9] bg-[#fdf8ef] px-3 py-2 text-sm text-ink sm:col-span-2">
+          Switching service hides these answers: {hidden.join(", ")}. They're kept, and come back if you switch back.
+        </p>
+      )}
+
+      <ServiceFieldsGroup fields={fields} details={values.serviceDetails} phase="CAPTURE" onChange={setDetail} serverErrors={errors} />
 
       <Field label="How they found us" htmlFor="sourceId" required error={errors.sourceId}>
         <Select id="sourceId" value={values.sourceId} onChange={set("sourceId")} required>

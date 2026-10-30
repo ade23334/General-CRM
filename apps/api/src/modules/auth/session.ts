@@ -4,6 +4,7 @@ import { parseCookie } from "cookie";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 import type { SessionUser } from "../../trpc/context.js";
+import { computeEffectivePermissions, grantedCodes, permissionSourcesInclude } from "./permissions.js";
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
@@ -60,7 +61,7 @@ export async function resolveSessionUser(req: Request): Promise<SessionUser | nu
     include: {
       user: {
         include: {
-          roles: { include: { role: { include: { permissions: { include: { permission: true } } } } } },
+          ...permissionSourcesInclude(),
           branchAccess: { select: { branchId: true } },
         },
       },
@@ -85,6 +86,6 @@ export async function resolveSessionUser(req: Request): Promise<SessionUser | nu
     firstName: user.firstName,
     lastName: user.lastName,
     branchIds: [...branchIds],
-    permissions: [...new Set(user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission.code)))],
+    permissions: grantedCodes(computeEffectivePermissions(user)),
   };
 }

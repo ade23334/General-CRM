@@ -15,11 +15,17 @@ import {
   leadOptionsQuerySchema,
   leadReopenSchema,
   leadSetChecklistItemSchema,
+  leadSetServiceRequirementSchema,
   leadUpdateCaptureSchema,
   leadUpdateFirstContactSchema,
   leadUpdateNeedsAssessmentSchema,
   PHASE_ENTRY_STATUS,
+  applicableRequirements,
+  parseServiceFields,
+  parseServiceRequirements,
   type LeadJourneyPhase,
+  type ServiceDetails,
+  type ServiceFieldPhase,
 } from "@mfcrm/contracts";
 import { permissionProcedure, router } from "../../trpc/trpc.js";
 import type { SessionUser } from "../../trpc/context.js";
@@ -29,7 +35,7 @@ import { fullName, generateReference, money, normalizeEmail, normalizePhone, pag
 import { assertOwner, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "../customers/customers.service.js";
 import { createOpportunity, findActiveService } from "../opportunities/opportunities.service.js";
 import { getJourneyChecklists, getPipelineStages } from "../settings/settings.service.js";
-import { findChecklistItem, nextPhase, phaseBlockers, phaseLabel, previousPhase, readProgress } from "./journey.js";
+import { findChecklistItem, mergeServiceDetails, nextPhase, phaseBlockers, phaseLabel, previousPhase, readDetails, readProgress } from "./journey.js";
 
 const read = permissionProcedure("leads.read");
 const manage = permissionProcedure("leads.manage");
@@ -79,6 +85,20 @@ async function assertLoanPurpose(db: Db, user: SessionUser, loanPurposeId: strin
 function blockersThrough(lead: ScopedLead, checklists: Awaited<ReturnType<typeof getJourneyChecklists>>, upTo: LeadJourneyPhase) {
   const all = phaseBlockers(lead, lead.service, checklists);
   return LEAD_JOURNEY_PHASES.slice(0, phaseIndex(upTo) + 1).flatMap((p) => all[p].map((b) => ({ phase: p, blocker: b })));
+}
+
+/** Validates and merges one phase's service field values; throws BAD_REQUEST naming the first bad field. */
+function applyServiceDetails(
+  service: { formFields: Prisma.JsonValue } | null,
+  stored: ServiceDetails,
+  incoming: Record<string, string | number | boolean | null> | undefined,
+  phase: ServiceFieldPhase,
+) {
+  if (!service || !incoming) return { details: stored, changedKeys: [] as string[] };
+  const result = mergeServiceDetails(parseServiceFields(service.formFields), stored, incoming, phase);
+  const firstError = Object.values(result.errors)[0];
+  if (firstError) throw new TRPCError({ code: "BAD_REQUEST", message: firstError });
+  return result;
 }
 
 const person = (u: { id: string; firstName: string; lastName: string } | null) => (u ? { id: u.id, name: fullName(u) } : null);
@@ -204,10 +224,18 @@ export const leadsRouter = router({
     );
     const checklists = await getJourneyChecklists(ctx.prisma, ctx.user.organizationId);
     const progress = readProgress(l.journeyChecklist);
+    const requirementProgress = readProgress(l.serviceRequirements);
+    const serviceDetails = readDetails(l.serviceDetails);
     const blockers = phaseBlockers(l, l.service, checklists);
 
     // Names for assigners and checklist tickers, limited to the user's organization.
-    const userIds = [...new Set([...l.assignments.map((a) => a.assignedById), ...Object.values(progress).map((p) => p.doneById)])];
+    const userIds = [
+      ...new Set([
+        ...l.assignments.map((a) => a.assignedById),
+        ...Object.values(progress).map((p) => p.doneById),
+        ...Object.values(requirementProgress).map((p) => p.doneById),
+      ]),
+    ];
     const users = await ctx.prisma.user.findMany({
       where: { id: { in: userIds }, organizationId: ctx.user.organizationId },
       select: { id: true, firstName: true, lastName: true },
@@ -233,6 +261,18 @@ export const leadsRouter = router({
     }));
 
     const s = l.service;
+    const formFields = parseServiceFields(s?.formFields);
+    const requirements = parseServiceRequirements(s?.requirements);
+    // Only requirements that apply to the current answers are shown and enforced.
+    const serviceRequirements = applicableRequirements(requirements, serviceDetails).map((r) => {
+      const done = requirementProgress[r.id];
+      return {
+        ...r,
+        done: !!done,
+        doneAt: done?.doneAt ?? null,
+        doneBy: done ? (nameOf.get(done.doneById) ?? "Unknown user") : null,
+      };
+    });
     return {
       id: l.id,
       reference: l.reference,
@@ -258,8 +298,14 @@ export const leadsRouter = router({
             maxAmount: money(s.maxAmount),
             minTermMonths: s.minTermMonths,
             maxTermMonths: s.maxTermMonths,
+            description: s.description,
+            formFields,
+            requirements,
           }
         : null,
+      // Values for the service's own fields, and its applicable requirements (Qualification)
+      serviceDetails,
+      serviceRequirements,
       // First contact
       firstContactAt: l.firstContactAt,
       firstContactChannel: l.firstContactChannel,
@@ -304,7 +350,8 @@ export const leadsRouter = router({
     const branchId = await resolveBranch(ctx.prisma, ctx.user, input.branchId);
     await assertOwner(ctx.prisma, ctx.user, input.ownerId);
     await assertSource(ctx.prisma, ctx.user, input.sourceId);
-    await findActiveService(ctx.prisma, ctx.user, input.serviceId);
+    const service = await findActiveService(ctx.prisma, ctx.user, input.serviceId);
+    const { details: serviceDetails } = applyServiceDetails(service, {}, input.serviceDetails, "CAPTURE");
     const normalizedPhone = normalizePhone(input.phone)!;
     const normalizedEmail = normalizeEmail(input.email);
 
@@ -335,6 +382,7 @@ export const leadsRouter = router({
             customerType: input.customerType,
             temperature: input.temperature,
             notes: input.notes,
+            serviceDetails,
           },
         });
         await tx.leadAssignment.create({
@@ -347,6 +395,7 @@ export const leadsRouter = router({
             entityType: "Lead",
             entityId: created.id,
             after: { reference: created.reference, branchId, ownerId, sourceId: input.sourceId, serviceId: input.serviceId, duplicateConfirmed: input.confirmDuplicate },
+            metadata: { serviceFields: Object.keys(serviceDetails) },
           },
           tx,
         );
@@ -360,7 +409,16 @@ export const leadsRouter = router({
     const existing = await scopedLead(ctx.prisma, ctx.user, input.id);
     assertOpen(existing);
     await assertSource(ctx.prisma, ctx.user, input.sourceId);
-    if (input.serviceId !== existing.serviceId) await findActiveService(ctx.prisma, ctx.user, input.serviceId);
+    const serviceChanged = input.serviceId !== existing.serviceId;
+    if (serviceChanged && phaseIndex(existing.journeyPhase) >= phaseIndex("QUALIFICATION")) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "The service can't be changed once the lead is in Qualification. Go back to Needs assessment first.",
+      });
+    }
+    const service = serviceChanged ? await findActiveService(ctx.prisma, ctx.user, input.serviceId) : existing.service;
+    // Values for fields the new service doesn't have are kept in storage but ignored.
+    const { details: serviceDetails, changedKeys } = applyServiceDetails(service, readDetails(existing.serviceDetails), input.serviceDetails, "CAPTURE");
     const data = {
       firstName: input.firstName,
       lastName: input.lastName,
@@ -377,8 +435,22 @@ export const leadsRouter = router({
     };
     const changed = (Object.keys(data) as (keyof typeof data)[]).filter((k) => String(existing[k] ?? "") !== String(data[k] ?? ""));
     await ctx.prisma.$transaction(async (tx) => {
-      await tx.lead.update({ where: { id: existing.id }, data });
-      await audit(ctx, { action: "lead.capture_updated", entityType: "Lead", entityId: existing.id, metadata: { changedFields: changed } }, tx);
+      await tx.lead.update({ where: { id: existing.id }, data: { ...data, serviceDetails } });
+      // Only field names are audited: service answers can include personal or financial details.
+      await audit(
+        ctx,
+        {
+          action: "lead.capture_updated",
+          entityType: "Lead",
+          entityId: existing.id,
+          metadata: {
+            changedFields: changed,
+            changedServiceFields: changedKeys,
+            ...(serviceChanged ? { serviceChangedFrom: existing.serviceId, serviceChangedTo: input.serviceId } : {}),
+          },
+        },
+        tx,
+      );
     });
     return { ok: true as const };
   }),
@@ -420,6 +492,12 @@ export const leadsRouter = router({
     assertOpen(existing);
     assertReached(existing, "NEEDS_ASSESSMENT");
     if (input.loanPurposeId) await assertLoanPurpose(ctx.prisma, ctx.user, input.loanPurposeId, existing.loanPurposeId);
+    const { details: serviceDetails, changedKeys } = applyServiceDetails(
+      existing.service,
+      readDetails(existing.serviceDetails),
+      input.serviceDetails,
+      "NEEDS_ASSESSMENT",
+    );
     const data = {
       estimatedAmount: input.estimatedAmount ? new Prisma.Decimal(input.estimatedAmount) : null,
       currency: input.estimatedAmount ? input.currency : null,
@@ -428,6 +506,7 @@ export const leadsRouter = router({
       monthlyIncome: input.monthlyIncome ? new Prisma.Decimal(input.monthlyIncome) : null,
       hasExistingLoans: input.hasExistingLoans ?? null,
       existingLoansNotes: input.existingLoansNotes ?? null,
+      serviceDetails,
     };
     await ctx.prisma.$transaction(async (tx) => {
       await tx.lead.update({ where: { id: existing.id }, data });
@@ -440,6 +519,7 @@ export const leadsRouter = router({
           entityId: existing.id,
           before: { estimatedAmount: money(existing.estimatedAmount), requestedTermMonths: existing.requestedTermMonths },
           after: { estimatedAmount: money(data.estimatedAmount), currency: data.currency, requestedTermMonths: data.requestedTermMonths },
+          metadata: { changedServiceFields: changedKeys },
         },
         tx,
       );
@@ -469,6 +549,40 @@ export const leadsRouter = router({
           entityType: "Lead",
           entityId: existing.id,
           metadata: { phase: match.phase, itemId: match.item.id, label: match.item.label },
+        },
+        tx,
+      );
+    });
+    return { ok: true as const };
+  }),
+
+  /** Tick or untick one of the service's requirements. Requirements belong to Qualification. */
+  setServiceRequirement: manage.input(leadSetServiceRequirementSchema).mutation(async ({ ctx, input }) => {
+    const existing = await scopedLead(ctx.prisma, ctx.user, input.id);
+    assertOpen(existing);
+    assertReached(existing, "QUALIFICATION");
+    if (!existing.service) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a service for this lead first." });
+    const requirement = applicableRequirements(parseServiceRequirements(existing.service.requirements), readDetails(existing.serviceDetails)).find(
+      (r) => r.id === input.requirementId,
+    );
+    if (!requirement) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That requirement doesn't apply to this lead's service. Refresh and try again." });
+    }
+
+    const progress = readProgress(existing.serviceRequirements);
+    if (input.done === !!progress[requirement.id]) return { ok: true as const };
+    if (input.done) progress[requirement.id] = { doneAt: new Date().toISOString(), doneById: ctx.user.id };
+    else delete progress[requirement.id];
+
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.lead.update({ where: { id: existing.id }, data: { serviceRequirements: progress } });
+      await audit(
+        ctx,
+        {
+          action: input.done ? "lead.requirement_ticked" : "lead.requirement_unticked",
+          entityType: "Lead",
+          entityId: existing.id,
+          metadata: { serviceId: existing.serviceId, requirementId: requirement.id, label: requirement.label },
         },
         tx,
       );

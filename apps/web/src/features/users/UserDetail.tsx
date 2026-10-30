@@ -8,6 +8,7 @@ import { useCan, useMe } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { ConfirmModal, OneTimeSecret, StatusBadgeTone, formError } from "../settings/shared";
 import { UserFormFields, type UserFormValues } from "./UserForm";
+import UserPermissions from "./UserPermissions";
 
 type StatusAction = { status: "ACTIVE" | "SUSPENDED" | "DISABLED"; label: string; description: string; danger: boolean };
 
@@ -92,6 +93,7 @@ export default function UserDetail() {
       phone: u.phone ?? "",
       branchId: u.branch?.id ?? "",
       departmentId: u.department?.id ?? "",
+      employeeTypeId: u.employeeType?.id ?? "",
       branchIds: u.extraBranches.map((b) => b.id),
       roleIds: u.roles.map((r) => r.id),
     });
@@ -100,7 +102,13 @@ export default function UserDetail() {
   function saveEdit() {
     if (!editing) return;
     const { email: _email, ...rest } = editing;
-    update.mutate({ id: u.id, ...rest, roleIds: can("roles.manage") ? rest.roleIds : undefined });
+    const managesPermissions = can("roles.manage");
+    update.mutate({
+      id: u.id,
+      ...rest,
+      employeeTypeId: managesPermissions ? rest.employeeTypeId : undefined,
+      roleIds: managesPermissions ? rest.roleIds : undefined,
+    });
   }
 
   return (
@@ -145,9 +153,20 @@ export default function UserDetail() {
               { label: "Phone", value: u.phone },
               { label: "Home branch", value: u.branch?.name },
               { label: "Department", value: u.department?.name },
+              {
+                label: "Employee type",
+                value: u.employeeType ? (
+                  <span className="flex flex-wrap items-center gap-1">
+                    <Badge tone="blue">{u.employeeType.name}</Badge>
+                    {!u.employeeType.isActive && <Badge tone="neutral">Inactive type</Badge>}
+                  </span>
+                ) : (
+                  <span className="text-danger">Not set</span>
+                ),
+              },
               { label: "Additional branches", value: u.extraBranches.length ? u.extraBranches.map((b) => b.name).join(", ") : null },
               {
-                label: "Roles",
+                label: "Groups",
                 value: u.roles.length ? (
                   <span className="flex flex-wrap gap-1">
                     {u.roles.map((r) => (
@@ -166,6 +185,8 @@ export default function UserDetail() {
           />
         </div>
       </Panel>
+
+      <UserPermissions userId={u.id} name={name} isSelf={isSelf} />
 
       <Modal
         open={editing !== null}

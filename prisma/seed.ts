@@ -12,17 +12,139 @@ const LEAD_SOURCES = [
   ["WEBSITE", "Website"],
 ];
 
-// Example catalogue for development. Real products, limits and terms come from the institution.
-const SERVICES = [
-  { code: "SME_WC", name: "SME working capital loan", category: "LOAN", minAmount: "5000", maxAmount: "250000", minTermMonths: 3, maxTermMonths: 24 },
-  { code: "ASSET_FIN", name: "Asset finance loan", category: "LOAN", minAmount: "10000", maxAmount: "500000", minTermMonths: 6, maxTermMonths: 36 },
-  { code: "SALARY", name: "Salary-based personal loan", category: "LOAN", minAmount: "2000", maxAmount: "100000", minTermMonths: 3, maxTermMonths: 48 },
-  { code: "GROUP", name: "Group lending (women's groups)", category: "LOAN", minAmount: "1000", maxAmount: "20000", minTermMonths: 3, maxTermMonths: 12 },
-  { code: "AGRI", name: "Agricultural input loan", category: "LOAN", minAmount: "2000", maxAmount: "80000", minTermMonths: 4, maxTermMonths: 12 },
-  { code: "SAVINGS", name: "Savings account", category: "SAVINGS" },
-  { code: "FIXED_DEP", name: "Fixed deposit", category: "SAVINGS", minAmount: "1000", minTermMonths: 3, maxTermMonths: 24 },
-  { code: "CREDIT_LIFE", name: "Credit life insurance", category: "INSURANCE" },
-] as const;
+// MFZ services from the README, with service-specific lead fields (income/turnover is asked by the
+// general needs-assessment question for every loan, so it is not repeated here) and the documents required before
+// qualification. Admins refine these in Settings → Services. Amount/term limits are left unset until
+// the credit team confirms them.
+type SeedField = { key: string; label: string; type: string; phase: "CAPTURE" | "NEEDS_ASSESSMENT"; required: boolean; helpText?: string; options?: string[]; showWhen?: { field: string; equals: string | boolean } };
+type SeedReq = { id: string; label: string; required: boolean; appliesWhen?: { field: string; equals: string | boolean } };
+const employerFields: SeedField[] = [
+  { key: "employer_name", label: "Employer", type: "TEXT", phase: "CAPTURE", required: true },
+  { key: "employment_type", label: "Employment type", type: "SELECT", phase: "CAPTURE", required: true, options: ["Civil servant", "Permanent (private sector)", "Contract", "Other"] },
+  { key: "man_number", label: "Employee / man number", type: "TEXT", phase: "CAPTURE", required: false },
+];
+const SERVICES: { code: string; name: string; category: "LOAN" | "SAVINGS" | "INSURANCE" | "OTHER"; description: string; formFields: SeedField[]; requirements: SeedReq[] }[] = [
+  {
+    code: "PAYROLL",
+    name: "Payroll backed loan",
+    category: "LOAN",
+    description: "Loan repaid through the employer's payroll.",
+    formFields: [...employerFields, { key: "employer_has_mou", label: "Employer has an MOU with MFZ", type: "YES_NO", phase: "CAPTURE", required: true }],
+    requirements: [
+      { id: "payslips_3_months", label: "3 latest payslips", required: true },
+      { id: "bank_statements_3_months", label: "3 months' bank statements", required: true },
+      { id: "nrc", label: "National Registration Card (NRC)", required: true },
+      { id: "work_id", label: "Work ID (where applicable)", required: false },
+      { id: "signed_pre_approval_form", label: "Signed loan pre-approval form", required: true },
+    ],
+  },
+  {
+    code: "SME",
+    name: "SME financing",
+    category: "LOAN",
+    description: "Financing for registered small and medium enterprises.",
+    formFields: [
+      { key: "business_name", label: "Registered business name", type: "TEXT", phase: "CAPTURE", required: true },
+      { key: "pacra_number", label: "PACRA registration number", type: "TEXT", phase: "CAPTURE", required: true },
+      { key: "tpin", label: "ZRA TPIN", type: "TEXT", phase: "CAPTURE", required: false },
+      { key: "mou_client", label: "MOU client", type: "YES_NO", phase: "CAPTURE", required: true, helpText: "Non-MOU clients must provide collateral." },
+      { key: "years_trading", label: "Years in operation", type: "NUMBER", phase: "NEEDS_ASSESSMENT", required: true },
+      { key: "collateral_description", label: "Collateral offered", type: "LONG_TEXT", phase: "NEEDS_ASSESSMENT", required: true, showWhen: { field: "mou_client", equals: false } },
+    ],
+    requirements: [
+      { id: "pacra_certificate", label: "PACRA registration", required: true },
+      { id: "zra_tax_clearance", label: "ZRA tax clearance", required: true },
+      { id: "active_bank_account", label: "Active bank account", required: true },
+      { id: "collateral", label: "Collateral documents", required: true, appliesWhen: { field: "mou_client", equals: false } },
+    ],
+  },
+  {
+    code: "GULANI",
+    name: "Gulani loan",
+    category: "LOAN",
+    description: "Purchase financing for employed customers, against a supplier quotation.",
+    formFields: [
+      ...employerFields,
+      { key: "item_to_buy", label: "Item to buy", type: "TEXT", phase: "NEEDS_ASSESSMENT", required: true },
+      { key: "supplier", label: "Supplier", type: "TEXT", phase: "NEEDS_ASSESSMENT", required: true },
+      { key: "quotation_amount", label: "Quotation amount", type: "MONEY", phase: "NEEDS_ASSESSMENT", required: true },
+    ],
+    requirements: [
+      { id: "payslips_3_months", label: "3 latest payslips", required: true },
+      { id: "nrc", label: "NRC", required: true },
+      { id: "work_id", label: "Work ID (where applicable)", required: false },
+      { id: "bank_statements_3_months", label: "3 latest bank statements", required: true },
+      { id: "employer_letter", label: "Letter from employer", required: true },
+      { id: "valid_quotation", label: "Valid quotation", required: true },
+    ],
+  },
+  {
+    code: "TERM_DEPOSIT",
+    name: "Term deposit",
+    category: "SAVINGS",
+    description: "Fixed-term deposit for individuals and corporates.",
+    formFields: [
+      { key: "depositor_type", label: "Depositor type", type: "SELECT", phase: "CAPTURE", required: true, options: ["Individual", "Corporate"] },
+      { key: "tenure_months", label: "Tenure (months)", type: "NUMBER", phase: "NEEDS_ASSESSMENT", required: true },
+    ],
+    requirements: [
+      { id: "kyc_form_completed", label: "Completed KYC form (individual or corporate)", required: true },
+      { id: "kyc_form_uploaded", label: "KYC form uploaded", required: true },
+    ],
+  },
+  {
+    code: "SALARY_ADVANCE",
+    name: "Salary advance",
+    category: "LOAN",
+    description: "Short-term advance against the next salary.",
+    formFields: employerFields,
+    requirements: [
+      { id: "payslips_3_months", label: "3 latest payslips", required: true },
+      { id: "employer_letter", label: "Letter from employer", required: true },
+      { id: "bank_statements_3_months", label: "3 latest bank statements", required: true },
+    ],
+  },
+  {
+    code: "ZIPAKE",
+    name: "Zipake",
+    category: "SAVINGS",
+    description: "Savings through Airtel Money.",
+    formFields: [{ key: "airtel_money_number", label: "Airtel Money number", type: "PHONE", phase: "CAPTURE", required: true }],
+    requirements: [
+      { id: "active_airtel_money", label: "Active Airtel Money account", required: true },
+      { id: "nrc", label: "Valid NRC", required: true },
+      { id: "minimum_deposit", label: "Minimum deposit amount paid", required: true },
+    ],
+  },
+  {
+    code: "VEHICLE",
+    name: "Vehicle asset financing",
+    category: "LOAN",
+    description: "Financing for vehicles for employed applicants and SMEs.",
+    formFields: [
+      { key: "applicant_type", label: "Applicant type", type: "SELECT", phase: "CAPTURE", required: true, options: ["Employed", "SME"] },
+      { key: "employer_name", label: "Employer", type: "TEXT", phase: "CAPTURE", required: true, showWhen: { field: "applicant_type", equals: "Employed" } },
+      { key: "business_name", label: "Registered business name", type: "TEXT", phase: "CAPTURE", required: true, showWhen: { field: "applicant_type", equals: "SME" } },
+      { key: "vehicle_make_model", label: "Vehicle make and model", type: "TEXT", phase: "NEEDS_ASSESSMENT", required: true },
+      { key: "vehicle_year", label: "Year of manufacture", type: "NUMBER", phase: "NEEDS_ASSESSMENT", required: false },
+      { key: "vehicle_condition", label: "New or used", type: "SELECT", phase: "NEEDS_ASSESSMENT", required: true, options: ["New", "Used"] },
+      { key: "dealer", label: "Dealer or seller", type: "TEXT", phase: "NEEDS_ASSESSMENT", required: false },
+      { key: "vehicle_price", label: "Vehicle price", type: "MONEY", phase: "NEEDS_ASSESSMENT", required: true },
+      { key: "customer_contribution", label: "Customer contribution", type: "MONEY", phase: "NEEDS_ASSESSMENT", required: true },
+    ],
+    requirements: [
+      { id: "national_id", label: "Valid national ID", required: true },
+      { id: "proof_of_income", label: "Proof of income", required: true, appliesWhen: { field: "applicant_type", equals: "Employed" } },
+      { id: "business_registration", label: "Business registration documents", required: true, appliesWhen: { field: "applicant_type", equals: "SME" } },
+      { id: "bank_statements", label: "Recent bank statements or financial records", required: true },
+      { id: "vehicle_documents", label: "Vehicle documents (ownership and valuation where applicable)", required: true },
+      { id: "minimum_contribution", label: "Customer's minimum contribution confirmed", required: true },
+      { id: "additional_security", label: "Additional security or documents requested by credit", required: false },
+    ],
+  },
+];
+// Example services from earlier development seeds; deactivated so officers only see real MFZ services.
+const RETIRED_SERVICE_CODES = ["SME_WC", "ASSET_FIN", "SALARY", "GROUP", "AGRI", "SAVINGS", "FIXED_DEP", "CREDIT_LIFE"];
 
 const LOOKUPS: Record<string, string[]> = {
   LOSS_REASON: ["Chose another lender", "Interest rate too high", "No longer needs a loan", "Could not be reached", "Application not completed"],
@@ -31,6 +153,35 @@ const LOOKUPS: Record<string, string[]> = {
   ADDRESS_TYPE: ["Home", "Business", "Postal", "Work"],
   LOAN_PURPOSE: ["Working capital", "Stock purchase", "Asset purchase", "Agricultural inputs", "School fees", "Home improvement", "Medical expenses", "Debt consolidation"],
 };
+
+// Default employee types and their starting permissions. Admins adjust these in Users & roles → Permissions.
+const EMPLOYEE_TYPES: { code: string; name: string; description: string; permissions: readonly string[] | "ALL" }[] = [
+  { code: "HQ_ADMIN", name: "Head office administrator", description: "Runs the CRM: users, settings and integrations.", permissions: "ALL" },
+  {
+    code: "BRANCH_MANAGER",
+    name: "Branch manager",
+    description: "Oversees a branch's officers, pipeline and service.",
+    permissions: ["users.read", "leads.read", "leads.manage", "customers.read", "customers.manage", "customers.identifiers", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.send", "support.read", "support.manage", "documents.read", "documents.manage", "reports.read", "audit.read"],
+  },
+  {
+    code: "LOAN_OFFICER",
+    name: "Loan officer",
+    description: "Finds and qualifies prospects and manages their customers.",
+    permissions: ["leads.read", "leads.manage", "customers.read", "customers.manage", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.send", "documents.read", "documents.manage"],
+  },
+  {
+    code: "CREDIT_ANALYST",
+    name: "Credit analyst",
+    description: "Reviews qualified prospects and their documents.",
+    permissions: ["leads.read", "customers.read", "customers.identifiers", "opportunities.read", "documents.read", "reports.read"],
+  },
+  {
+    code: "CUSTOMER_SERVICE",
+    name: "Customer service officer",
+    description: "Handles customer queries and complaints.",
+    permissions: ["leads.read", "customers.read", "support.read", "support.manage", "communications.send", "tasks.read", "tasks.manage"],
+  },
+];
 
 const prisma = new PrismaClient();
 
@@ -69,13 +220,40 @@ async function main() {
     skipDuplicates: true,
   });
 
+  const allPermissions = await prisma.permission.findMany();
+  for (const [i, t] of EMPLOYEE_TYPES.entries()) {
+    const existing = await prisma.employeeType.findUnique({ where: { organizationId_code: { organizationId: org.id, code: t.code } } });
+    if (existing) continue; // never re-add permissions an admin has removed
+    const codes = t.permissions === "ALL" ? allPermissions.map((p) => p.code) : t.permissions;
+    await prisma.employeeType.create({
+      data: {
+        organizationId: org.id,
+        code: t.code,
+        name: t.name,
+        description: t.description,
+        sortOrder: i,
+        permissions: { create: allPermissions.filter((p) => codes.includes(p.code)).map((p) => ({ permissionId: p.id })) },
+      },
+    });
+  }
+  const hqAdmin = await prisma.employeeType.findUniqueOrThrow({ where: { organizationId_code: { organizationId: org.id, code: "HQ_ADMIN" } } });
+  const loanOfficer = await prisma.employeeType.findUniqueOrThrow({ where: { organizationId_code: { organizationId: org.id, code: "LOAN_OFFICER" } } });
+  // Give existing users an employee type: system admins become head office administrators, everyone else loan officers.
+  await prisma.user.updateMany({
+    where: { organizationId: org.id, employeeTypeId: null, roles: { some: { role: { code: "SYSTEM_ADMIN" } } } },
+    data: { employeeTypeId: hqAdmin.id },
+  });
+  await prisma.user.updateMany({ where: { organizationId: org.id, employeeTypeId: null }, data: { employeeTypeId: loanOfficer.id } });
+
   for (const [i, s] of SERVICES.entries()) {
+    // Created once only: never overwrite fields or requirements an admin has edited.
     await prisma.service.upsert({
       where: { organizationId_code: { organizationId: org.id, code: s.code } },
       update: {},
       create: { organizationId: org.id, currency: "ZMW", sortOrder: i, ...s },
     });
   }
+  await prisma.service.updateMany({ where: { organizationId: org.id, code: { in: RETIRED_SERVICE_CODES } }, data: { isActive: false } });
   for (const [listKey, values] of Object.entries(LOOKUPS)) {
     for (const [i, label] of values.entries()) {
       const code = label.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
@@ -103,6 +281,7 @@ async function main() {
     create: {
       organizationId: org.id,
       branchId: branch.id,
+      employeeTypeId: hqAdmin.id,
       email: email.trim(),
       normalizedEmail,
       passwordHash,

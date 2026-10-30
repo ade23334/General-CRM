@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { AlertTriangle, ArrowRight, Check, ChevronDown, ChevronUp, Lock, Pencil, Undo2 } from "lucide-react";
-import { FIRST_CONTACT_CHANNELS, type FirstContactChannel, type LeadJourneyPhase } from "@mfcrm/contracts";
+import { FIRST_CONTACT_CHANNELS, type FirstContactChannel, type LeadJourneyPhase, type ServiceDetails, visibleFields } from "@mfcrm/contracts";
 import type { AppRouter } from "@mfcrm/api/router";
 import { Badge, Button, DetailList, ErrorNotice, Field, Input, Modal, Panel, Select, Textarea } from "@/components/ui";
 import { formatDate, formatDateTime, formatMoney, humanize, toDateInput } from "@/lib/format";
@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import { useTRPC } from "@/lib/trpc";
 import { fieldErrors, formError } from "../customers/shared";
 import { CaptureFields, type CaptureValues } from "./LeadFormFields";
-import { amountLimitText, termLimitText, useLookup } from "./lookups";
+import { amountLimitText, termLimitText, useLookup, useServices } from "./lookups";
+import { hasFieldErrors, phaseDetails, ServiceFieldsGroup, serviceSummaryItems } from "./ServiceFields";
 
 export type LeadData = inferRouterOutputs<AppRouter>["leads"]["get"];
 type JourneyStep = LeadData["journey"][number];
@@ -143,6 +144,7 @@ function PhaseCard({ step, index, lead, editable }: { step: JourneyStep; index: 
         (isCurrent || expanded || lead.status === "CONVERTED") && (
           <div className="space-y-4 p-5">
             <PhaseSummary phase={step.phase} lead={lead} />
+            {step.phase === "QUALIFICATION" && <ServiceRequirementsView lead={lead} editable={false} />}
             <ChecklistView step={step} leadId={lead.id} editable={false} />
           </div>
         )
@@ -205,7 +207,12 @@ function ActiveBody({ step, lead, isCurrent, onDone }: { step: JourneyStep; lead
       case "NEEDS_ASSESSMENT":
         return <NeedsAssessmentForm lead={lead} register={register} onSaved={isCurrent ? undefined : onDone} />;
       case "QUALIFICATION":
-        return <p className="text-sm text-ink-muted">Check the prospect against the eligibility criteria and see their KYC documents in person.</p>;
+        return (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted">Check the prospect against the eligibility criteria and see their KYC documents in person.</p>
+            <ServiceRequirementsView lead={lead} editable />
+          </div>
+        );
       case "CONVERSION":
         return <ConversionSummary lead={lead} />;
     }
@@ -303,6 +310,9 @@ function CaptureForm({ lead, register, onSaved }: { lead: LeadData; register: Re
   const trpc = useTRPC();
   const invalidate = useInvalidateLead();
   const update = useMutation(trpc.leads.updateCapture.mutationOptions({ onSuccess: invalidate }));
+  const services = useServices();
+  const fieldsFor = (serviceId: string) =>
+    services.data?.find((sv) => sv.id === serviceId)?.formFields ?? (lead.service?.id === serviceId ? lead.service.formFields : []);
   const { values, patch, dirty, doSave } = useSection<CaptureValues>(
     {
       firstName: lead.firstName,
@@ -315,9 +325,15 @@ function CaptureForm({ lead, register, onSaved }: { lead: LeadData; register: Re
       serviceId: lead.service?.id ?? "",
       temperature: lead.temperature,
       notes: lead.notes ?? "",
+      serviceDetails: lead.serviceDetails,
     },
     register,
-    (v) => update.mutateAsync({ id: lead.id, ...v }),
+    (v) => {
+      const fields = fieldsFor(v.serviceId);
+      // Inline errors are already showing; don't send values the server would reject.
+      if (hasFieldErrors(fields, v.serviceDetails, "CAPTURE")) return Promise.reject(new Error("Fix the highlighted fields"));
+      return update.mutateAsync({ id: lead.id, ...v, serviceDetails: phaseDetails(fields, v.serviceDetails, "CAPTURE") });
+    },
   );
   return (
     <div className="space-y-4">
@@ -389,8 +405,10 @@ function NeedsAssessmentForm({ lead, register, onSaved }: { lead: LeadData; regi
   const purposes = useLookup("LOAN_PURPOSE");
   const update = useMutation(trpc.leads.updateNeedsAssessment.mutationOptions({ onSuccess: invalidate }));
   const s = lead.service;
+  const fields = s?.formFields ?? [];
   const { values, patch, dirty, doSave } = useSection(
     {
+      serviceDetails: lead.serviceDetails as ServiceDetails,
       estimatedAmount: lead.estimatedAmount ?? "",
       currency: lead.currency ?? s?.currency ?? "ZMW",
       requestedTermMonths: lead.requestedTermMonths ? String(lead.requestedTermMonths) : "",
@@ -400,9 +418,11 @@ function NeedsAssessmentForm({ lead, register, onSaved }: { lead: LeadData; regi
       existingLoansNotes: lead.existingLoansNotes ?? "",
     },
     register,
-    (v) =>
-      update.mutateAsync({
+    (v) => {
+      if (hasFieldErrors(fields, v.serviceDetails, "NEEDS_ASSESSMENT")) return Promise.reject(new Error("Fix the highlighted fields"));
+      return update.mutateAsync({
         id: lead.id,
+        serviceDetails: phaseDetails(fields, v.serviceDetails, "NEEDS_ASSESSMENT"),
         estimatedAmount: v.estimatedAmount,
         currency: v.currency,
         requestedTermMonths: v.requestedTermMonths ? Number(v.requestedTermMonths) : null,
@@ -410,8 +430,10 @@ function NeedsAssessmentForm({ lead, register, onSaved }: { lead: LeadData; regi
         monthlyIncome: v.monthlyIncome,
         hasExistingLoans: v.hasExistingLoans === "" ? null : v.hasExistingLoans === "yes",
         existingLoansNotes: v.existingLoansNotes,
-      }),
+      });
+    },
   );
+  const setDetail = (key: string, value: ServiceDetails[string]) => patch({ serviceDetails: { ...values.serviceDetails, [key]: value } });
   const errors = fieldErrors(update.error);
 
   // Inline checks against the service's limits; the server enforces the same rules.
@@ -433,61 +455,129 @@ function NeedsAssessmentForm({ lead, register, onSaved }: { lead: LeadData; regi
   const isLoan = s?.category === "LOAN";
   const purposeMissing = lead.loanPurpose && !purposes.data?.some((p) => p.id === lead.loanPurpose!.id);
 
+  // Loans ask amount, term, purpose and income; savings only the deposit amount; other services none.
+  const category = s?.category ?? "LOAN";
+  const isSavings = category === "SAVINGS";
+  const showAmount = isLoan || isSavings;
+  const amountField = (
+    <Field label={isSavings ? "Deposit amount" : "Amount requested"} htmlFor="na-amount" required error={amountError} hint={amountHint ?? undefined}>
+      <div className="flex gap-2">
+        <Input
+          id="na-amount"
+          inputMode="decimal"
+          placeholder="0.00"
+          value={values.estimatedAmount}
+          onChange={(e) => patch({ estimatedAmount: e.target.value })}
+          className="flex-1"
+        />
+        <Input aria-label="Currency" value={values.currency} onChange={(e) => patch({ currency: e.target.value.toUpperCase() })} maxLength={3} className="w-20 uppercase" />
+      </div>
+    </Field>
+  );
+  const serviceQuestions = visibleFields(fields, values.serviceDetails, "NEEDS_ASSESSMENT").length;
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={isLoan ? "Amount requested" : "Amount"} htmlFor="na-amount" required error={amountError} hint={amountHint ?? undefined}>
-          <div className="flex gap-2">
-            <Input
-              id="na-amount"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={values.estimatedAmount}
-              onChange={(e) => patch({ estimatedAmount: e.target.value })}
-              className="flex-1"
-            />
-            <Input aria-label="Currency" value={values.currency} onChange={(e) => patch({ currency: e.target.value.toUpperCase() })} maxLength={3} className="w-20 uppercase" />
-          </div>
-        </Field>
-        <Field label="Term (months)" htmlFor="na-term" required error={termError} hint={termHint}>
-          <Input
-            id="na-term"
-            type="number"
-            min={1}
-            max={600}
-            inputMode="numeric"
-            value={values.requestedTermMonths}
-            onChange={(e) => patch({ requestedTermMonths: e.target.value })}
-          />
-        </Field>
-        <Field label="Loan purpose" htmlFor="na-purpose" required={isLoan} error={errors.loanPurposeId}>
-          <Select id="na-purpose" value={values.loanPurposeId} onChange={(e) => patch({ loanPurposeId: e.target.value })} disabled={purposes.isPending}>
-            <option value="">{isLoan ? "Choose a purpose" : "Not applicable"}</option>
-            {purposeMissing && <option value={lead.loanPurpose!.id}>{lead.loanPurpose!.label} (no longer listed)</option>}
-            {purposes.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Monthly income or turnover" htmlFor="na-income" required error={errors.monthlyIncome} hint="Net monthly income, or average monthly business turnover">
-          <Input id="na-income" inputMode="decimal" placeholder="0.00" value={values.monthlyIncome} onChange={(e) => patch({ monthlyIncome: e.target.value })} />
-        </Field>
-        <Field label="Existing loans elsewhere?" htmlFor="na-existing">
-          <Select id="na-existing" value={values.hasExistingLoans} onChange={(e) => patch({ hasExistingLoans: e.target.value })}>
-            <option value="">Not asked yet</option>
-            <option value="no">No</option>
-            <option value="yes">Yes</option>
-          </Select>
-        </Field>
-        {values.hasExistingLoans === "yes" && (
-          <Field label="Existing loan details" htmlFor="na-existing-notes" hint="Lender, balance and monthly repayment" error={errors.existingLoansNotes}>
-            <Input id="na-existing-notes" value={values.existingLoansNotes} onChange={(e) => patch({ existingLoansNotes: e.target.value })} />
-          </Field>
+        {showAmount && amountField}
+        {isLoan && (
+          <>
+            <Field label="Term (months)" htmlFor="na-term" required error={termError} hint={termHint}>
+              <Input
+                id="na-term"
+                type="number"
+                min={1}
+                max={600}
+                inputMode="numeric"
+                value={values.requestedTermMonths}
+                onChange={(e) => patch({ requestedTermMonths: e.target.value })}
+              />
+            </Field>
+            <Field label="Loan purpose" htmlFor="na-purpose" required error={errors.loanPurposeId}>
+              <Select id="na-purpose" value={values.loanPurposeId} onChange={(e) => patch({ loanPurposeId: e.target.value })} disabled={purposes.isPending}>
+                <option value="">Choose a purpose</option>
+                {purposeMissing && <option value={lead.loanPurpose!.id}>{lead.loanPurpose!.label} (no longer listed)</option>}
+                {purposes.data?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Monthly income or turnover" htmlFor="na-income" required error={errors.monthlyIncome} hint="Net monthly income, or average monthly business turnover">
+              <Input id="na-income" inputMode="decimal" placeholder="0.00" value={values.monthlyIncome} onChange={(e) => patch({ monthlyIncome: e.target.value })} />
+            </Field>
+            <Field label="Existing loans elsewhere?" htmlFor="na-existing">
+              <Select id="na-existing" value={values.hasExistingLoans} onChange={(e) => patch({ hasExistingLoans: e.target.value })}>
+                <option value="">Not asked yet</option>
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </Select>
+            </Field>
+            {values.hasExistingLoans === "yes" && (
+              <Field label="Existing loan details" htmlFor="na-existing-notes" hint="Lender, balance and monthly repayment" error={errors.existingLoansNotes}>
+                <Input id="na-existing-notes" value={values.existingLoansNotes} onChange={(e) => patch({ existingLoansNotes: e.target.value })} />
+              </Field>
+            )}
+          </>
         )}
+        <ServiceFieldsGroup
+          fields={fields}
+          details={values.serviceDetails}
+          phase="NEEDS_ASSESSMENT"
+          onChange={setDetail}
+          serverErrors={errors}
+          currency={values.currency || "ZMW"}
+          idPrefix="na-svc"
+        />
       </div>
+      {!showAmount && serviceQuestions === 0 && (
+        <p className="text-sm text-ink-muted">{s ? `${s.name} has no assessment questions.` : "Choose a service in Capture first."} Use the checklist below.</p>
+      )}
       <SaveBar dirty={dirty} saving={update.isPending} error={update.error} onSave={() => void doSave().then(() => onSaved?.(), () => undefined)} />
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Service requirements */
+
+function ServiceRequirementsView({ lead, editable }: { lead: LeadData; editable: boolean }) {
+  const trpc = useTRPC();
+  const invalidate = useInvalidateLead();
+  const toggle = useMutation(trpc.leads.setServiceRequirement.mutationOptions({ onSuccess: invalidate }));
+  if (!lead.service || lead.serviceRequirements.length === 0) return null;
+  return (
+    <div>
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">Documents and requirements for {lead.service.name}</p>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {lead.serviceRequirements.map((req) => (
+          <li key={req.id} className="flex items-start gap-3 px-3 py-2.5">
+            <input
+              type="checkbox"
+              id={`req-${req.id}`}
+              checked={req.done}
+              disabled={!editable || toggle.isPending}
+              onChange={(e) => toggle.mutate({ id: lead.id, requirementId: req.id, done: e.target.checked })}
+              className="mt-0.5 size-4 shrink-0 accent-navy"
+            />
+            <label htmlFor={`req-${req.id}`} className="min-w-0 flex-1 text-sm">
+              <span className={cn("text-ink", req.done && "text-ink-muted")}>{req.label}</span>
+              {req.required && !req.done && (
+                <Badge tone="amber" className="ml-2">
+                  Required
+                </Badge>
+              )}
+              {!req.required && !req.done && <span className="ml-2 text-xs text-ink-muted">Optional</span>}
+              {req.done && req.doneAt && (
+                <span className="mt-0.5 block text-xs text-ink-muted">
+                  {req.doneBy} · {formatDateTime(req.doneAt)}
+                </span>
+              )}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <ErrorNotice error={formError(toggle.error)} className="mt-2" />
     </div>
   );
 }
@@ -549,6 +639,7 @@ function PhaseSummary({ phase, lead }: { phase: LeadJourneyPhase; lead: LeadData
           { label: "Service wanted", value: lead.service?.name ?? lead.interestedProduct },
           { label: "Source", value: lead.source?.name },
           { label: "Temperature", value: humanize(lead.temperature) },
+          ...serviceSummaryItems(lead.service?.formFields ?? [], lead.serviceDetails, "CAPTURE", lead.currency ?? "ZMW"),
           { label: "Notes", value: lead.notes ? <span className="whitespace-pre-wrap">{lead.notes}</span> : null },
         ];
       case "FIRST_CONTACT":
@@ -568,16 +659,28 @@ function PhaseSummary({ phase, lead }: { phase: LeadJourneyPhase; lead: LeadData
 }
 
 function dealItems(lead: LeadData) {
+  const category = lead.service?.category ?? "LOAN";
+  const currency = lead.currency ?? "ZMW";
+  const amount = lead.estimatedAmount ? formatMoney(lead.estimatedAmount, currency) : null;
+  const generic =
+    category === "LOAN"
+      ? [
+          { label: "Amount", value: amount },
+          { label: "Term", value: lead.requestedTermMonths ? `${lead.requestedTermMonths} months` : null },
+          { label: "Purpose", value: lead.loanPurpose?.label },
+          { label: "Monthly income", value: lead.monthlyIncome ? formatMoney(lead.monthlyIncome, currency) : null },
+          {
+            label: "Existing loans",
+            value: lead.hasExistingLoans === null ? null : lead.hasExistingLoans ? `Yes${lead.existingLoansNotes ? ` — ${lead.existingLoansNotes}` : ""}` : "No",
+          },
+        ]
+      : category === "SAVINGS"
+        ? [{ label: "Deposit amount", value: amount }]
+        : [];
   return [
     { label: "Service", value: lead.service?.name },
-    { label: "Amount", value: lead.estimatedAmount ? formatMoney(lead.estimatedAmount, lead.currency ?? "ZMW") : null },
-    { label: "Term", value: lead.requestedTermMonths ? `${lead.requestedTermMonths} months` : null },
-    { label: "Purpose", value: lead.loanPurpose?.label },
-    { label: "Monthly income", value: lead.monthlyIncome ? formatMoney(lead.monthlyIncome, lead.currency ?? "ZMW") : null },
-    {
-      label: "Existing loans",
-      value: lead.hasExistingLoans === null ? null : lead.hasExistingLoans ? `Yes${lead.existingLoansNotes ? ` — ${lead.existingLoansNotes}` : ""}` : "No",
-    },
+    ...generic,
+    ...serviceSummaryItems(lead.service?.formFields ?? [], lead.serviceDetails, "NEEDS_ASSESSMENT", currency),
   ];
 }
 
@@ -585,7 +688,7 @@ function ConversionSummary({ lead }: { lead: LeadData }) {
   return (
     <div className="rounded-lg bg-surface p-4">
       <p className="mb-3 text-sm font-medium text-ink">Deal summary</p>
-      <DetailList items={dealItems(lead).slice(0, 4)} />
+      <DetailList items={dealItems(lead)} />
     </div>
   );
 }

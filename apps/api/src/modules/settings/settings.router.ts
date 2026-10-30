@@ -14,6 +14,8 @@ import {
   DEFAULT_JOURNEY_CHECKLISTS,
   journeyChecklistsUpdateSchema,
   slugifyLabel,
+  parseServiceFields,
+  parseServiceRequirements,
   type JourneyChecklists,
 } from "@mfcrm/contracts";
 import type { Prisma } from "@prisma/client";
@@ -206,6 +208,9 @@ export const settingsRouter = router({
       maxAmount: money(s.maxAmount),
       minTermMonths: s.minTermMonths,
       maxTermMonths: s.maxTermMonths,
+      description: s.description,
+      formFields: parseServiceFields(s.formFields),
+      requirements: parseServiceRequirements(s.requirements),
     }));
   }),
 

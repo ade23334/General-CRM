@@ -7,6 +7,7 @@ import LeadSourcesSection from "./LeadSourcesSection";
 import ListsSection from "./ListsSection";
 import OrganizationSection from "./OrganizationSection";
 import PipelineSection from "./PipelineSection";
+import ServiceDetailPage from "./ServiceDetailPage";
 import ServicesSection from "./ServicesSection";
 import TagsSection from "./TagsSection";
 
@@ -78,6 +79,7 @@ export default function SettingsModule() {
           <Routes>
             <Route index element={<OrganizationSection />} />
             <Route path="services" element={<ServicesSection />} />
+            <Route path="services/:id" element={<ServiceDetailPage />} />
             <Route path="journey" element={<JourneySection />} />
             <Route path="lead-sources" element={<LeadSourcesSection />} />
             <Route path="pipeline" element={<PipelineSection />} />

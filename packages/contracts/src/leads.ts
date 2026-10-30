@@ -50,6 +50,15 @@ export const leadListQuerySchema = listQuerySchema.extend({
 });
 export type LeadListQuery = z.infer<typeof leadListQuerySchema>;
 
+/**
+ * Values for the selected service's own form fields (see ServiceField). Keys are field keys; null or ""
+ * clears a value. The server validates each value against the service's field definition.
+ */
+export const serviceDetailsInputSchema = z
+  .record(z.string().trim().min(1).max(60), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]))
+  .refine((r) => Object.keys(r).length <= 60, "Too many fields")
+  .optional();
+
 export const leadOptionsQuerySchema = z.object({ search: z.string().trim().max(100).optional() });
 
 /** Phase 1 — Capture: who the prospect is, how they found us, and which service they want. */
@@ -64,6 +73,8 @@ const captureFields = {
   serviceId: z.string({ required_error: "Choose a service" }).uuid("Choose a service"),
   temperature: leadTemperatureSchema.default("WARM"),
   notes: optionalText(4000),
+  /** CAPTURE-phase service fields. */
+  serviceDetails: serviceDetailsInputSchema,
 };
 
 export const leadCreateSchema = z.object({
@@ -101,12 +112,21 @@ export const leadUpdateNeedsAssessmentSchema = z.object({
   monthlyIncome: optionalMoney,
   hasExistingLoans: z.boolean().nullable().optional(),
   existingLoansNotes: optionalText(1000),
+  /** NEEDS_ASSESSMENT-phase service fields. */
+  serviceDetails: serviceDetailsInputSchema,
 });
 export type LeadUpdateNeedsAssessmentInput = z.input<typeof leadUpdateNeedsAssessmentSchema>;
 
 export const leadSetChecklistItemSchema = z.object({
   id: idSchema,
   itemId: z.string().trim().min(1).max(60),
+  done: z.boolean(),
+});
+
+/** Tick or untick one of the service's requirements (documents) during Qualification. */
+export const leadSetServiceRequirementSchema = z.object({
+  id: idSchema,
+  requirementId: z.string().trim().min(1).max(60),
   done: z.boolean(),
 });
 

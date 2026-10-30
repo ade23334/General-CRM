@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Pencil, Plus } from "lucide-react";
 import { SERVICE_CATEGORIES, type ServiceCategory } from "@mfcrm/contracts";
@@ -8,7 +9,7 @@ import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { FormErrorNotice, formError } from "./shared";
 
-interface ServiceRow {
+export interface ServiceRow {
   id: string;
   category: ServiceCategory;
   code: string;
@@ -23,9 +24,11 @@ interface ServiceRow {
   isActive: boolean;
   leadCount?: number;
   opportunityCount?: number;
+  fieldCount?: number;
+  requirementCount?: number;
 }
 
-const CATEGORY_TONE: Record<ServiceCategory, BadgeTone> = { LOAN: "blue", SAVINGS: "green", INSURANCE: "amber", OTHER: "neutral" };
+export const CATEGORY_TONE: Record<ServiceCategory, BadgeTone> = { LOAN: "blue", SAVINGS: "green", INSURANCE: "amber", OTHER: "neutral" };
 
 /** "K 5,000 – K 250,000 · 3–24 months" */
 export function serviceLimits(s: Pick<ServiceRow, "currency" | "minAmount" | "maxAmount" | "minTermMonths" | "maxTermMonths">) {
@@ -52,7 +55,7 @@ export function serviceLimits(s: Pick<ServiceRow, "currency" | "minAmount" | "ma
 
 const toNumber = (v: string) => (v.trim() === "" ? null : Number(v));
 
-function ServiceModal({ service, onClose }: { service: ServiceRow | "new"; onClose: () => void }) {
+export function ServiceModal({ service, onClose }: { service: ServiceRow | "new"; onClose: () => void }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const editing = service !== "new" ? service : null;
@@ -238,11 +241,13 @@ export default function ServicesSection() {
           }
         />
       ) : (
-        <Table head={["Service", "Category", "Limits", "Used by", "Status", ""]} minWidth={820}>
+        <Table head={["Service", "Category", "Limits", "Lead form", "Used by", "Status", ""]} minWidth={940}>
           {rows.map((s) => (
             <tr key={s.id} className={cn("hover:bg-surface/60", !s.isActive && "text-ink-muted")}>
               <td className="max-w-xs">
-                <p className={cn("font-medium", s.isActive ? "text-ink" : "text-ink-muted")}>{s.name}</p>
+                <Link to={s.id} className={cn("font-medium hover:underline", s.isActive ? "text-link" : "text-ink-muted")}>
+                  {s.name}
+                </Link>
                 <p className="font-mono text-xs text-ink-muted">{s.code}</p>
                 {s.description && <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{s.description}</p>}
               </td>
@@ -250,6 +255,11 @@ export default function ServicesSection() {
                 <Badge tone={CATEGORY_TONE[s.category]}>{humanize(s.category)}</Badge>
               </td>
               <td className="text-sm">{serviceLimits(s)}</td>
+              <td className="whitespace-nowrap text-sm">
+                <Link to={s.id} className="text-link hover:underline">
+                  {s.fieldCount} field{s.fieldCount === 1 ? "" : "s"} · {s.requirementCount} requirement{s.requirementCount === 1 ? "" : "s"}
+                </Link>
+              </td>
               <td className="whitespace-nowrap text-sm text-ink-muted">
                 {s.leadCount} lead{s.leadCount === 1 ? "" : "s"} · {s.opportunityCount} opp.
               </td>

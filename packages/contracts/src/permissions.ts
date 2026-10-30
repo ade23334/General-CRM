@@ -5,7 +5,7 @@
 export const PERMISSIONS = {
   "users.read": "View users",
   "users.manage": "Create, edit and deactivate users",
-  "roles.manage": "Create and edit roles and their permissions",
+  "roles.manage": "Manage groups, employee types and individual permission exceptions",
   "branches.manage": "Create and edit branches and departments",
   "data.all_branches": "See and act on records in every branch (otherwise only the user's branches)",
   "leads.read": "View leads",

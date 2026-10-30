@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { currencySchema, idSchema, moneySchema, optionalText } from "./common.js";
 import { checklistItemSchema, lookupListKeySchema, serviceCategorySchema } from "./journey.js";
+import { serviceFormFieldsSchema, serviceRequirementsSchema } from "./services.js";
 
 export const organizationProfileSchema = z.object({
   name: z.string().trim().min(2).max(160),
@@ -165,3 +166,10 @@ export function slugifyLabel(label: string) {
     .slice(0, 50);
   return slug || "item";
 }
+
+// ---------------------------------------------------------------------------
+// Service lead form & requirements
+// ---------------------------------------------------------------------------
+
+export const serviceFormUpdateSchema = z.object({ id: idSchema, formFields: serviceFormFieldsSchema });
+export const serviceRequirementsUpdateSchema = z.object({ id: idSchema, requirements: serviceRequirementsSchema });

@@ -1,0 +1,103 @@
+import { NavLink } from "react-router-dom";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { navGroups } from "./nav";
+
+interface SidebarProps {
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobile }: SidebarProps) {
+  return (
+    <>
+      {mobileOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onCloseMobile} aria-hidden />}
+
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-white transition-[width,transform] duration-200",
+          "lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+          collapsed && "lg:w-[72px]",
+        )}
+        aria-label="Main navigation"
+      >
+        <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-line px-5", collapsed && "lg:justify-center lg:px-0")}>
+          <img
+            src="/mfz-logo-tight.png"
+            alt="Micro Finance Zambia Limited"
+            className={cn("h-auto w-[196px]", collapsed && "lg:hidden")}
+          />
+          <div
+            className={cn(
+              "hidden size-10 shrink-0 place-items-center rounded-lg bg-navy font-display text-xs font-extrabold tracking-wide text-white",
+              collapsed && "lg:grid",
+            )}
+            aria-hidden
+          >
+            MFZ
+          </div>
+          <button onClick={onCloseMobile} className="ml-auto text-ink-muted lg:hidden" aria-label="Close menu">
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4">
+          {navGroups.map((group) => (
+            <div key={group.label} className="mb-5">
+              <p
+                className={cn(
+                  "mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80",
+                  collapsed && "lg:sr-only",
+                )}
+              >
+                {group.label}
+              </p>
+              <ul className="space-y-0.5">
+                {group.items.map(({ label, path, icon: Icon }) => (
+                  <li key={path}>
+                    <NavLink
+                      to={path}
+                      end={path === "/"}
+                      onClick={onCloseMobile}
+                      title={collapsed ? label : undefined}
+                      className={({ isActive }) =>
+                        cn(
+                          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                          collapsed && "lg:justify-center lg:px-0",
+                          isActive
+                            ? "bg-brand-tint text-navy before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-red"
+                            : "text-ink-muted hover:bg-surface hover:text-ink",
+                        )
+                      }
+                    >
+                      <Icon className="size-[18px] shrink-0" aria-hidden />
+                      <span className={cn(collapsed && "lg:sr-only")}>{label}</span>
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="hidden border-t border-line p-3 lg:block">
+          <button
+            onClick={onToggleCollapsed}
+            className={cn(
+              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted hover:bg-surface hover:text-ink",
+              collapsed && "justify-center px-0",
+            )}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : undefined}
+          >
+            {collapsed ? <PanelLeftOpen className="size-[18px]" /> : <PanelLeftClose className="size-[18px]" />}
+            {!collapsed && <span>Collapse</span>}
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

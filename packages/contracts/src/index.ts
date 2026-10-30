@@ -16,3 +16,10 @@ export const paginationQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+
+export const loginInputSchema = z.object({
+  email: z.string().trim().email().max(254),
+  password: z.string().min(1).max(256),
+  rememberMe: z.boolean().default(false),
+});
+export type LoginInput = z.infer<typeof loginInputSchema>;

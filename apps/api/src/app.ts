@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { env } from "./config/env.js";
 import { correlationId } from "./middleware/correlation-id.js";
+import { requireSameOrigin } from "./middleware/same-origin.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { prisma } from "./lib/prisma.js";
 import { appRouter } from "./trpc/router.js";
@@ -16,6 +17,7 @@ app.use(helmet());
 app.use(cors({ origin: [env.APP_URL], credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(correlationId);
+app.use("/api", requireSameOrigin);
 
 // Plain HTTP for infrastructure probes; LMS webhooks will also live outside tRPC.
 app.get("/health", async (_req, res) => {

@@ -95,41 +95,65 @@ microfinance-crm/
 
 ## 5. Developer ownership
 
-Ownership below is intended to reduce merge conflicts. Both developers must review security-sensitive changes and agree on shared contracts before implementation.
+Each CRM module has **one owner who builds it end to end**: the screens, the tRPC router, the Zod contracts, the Prisma models it uses, its tests and its audit events. This keeps each person working in their own folders and avoids merge conflicts. Both developers still review security-sensitive changes and anything shared.
 
-### Frank — platform, data and CRM core
+A module lives in three places, named the same:
 
-- Technical architecture and repository conventions (jointly agreed with Chibuye).
-- Prisma schema, migrations, database constraints and seed strategy.
-- Authentication integration, user lifecycle, RBAC and branch/record-level authorization.
-- Branches, departments and CRM employee profiles.
-- Lead management, lead assignment, duplicate review and lead conversion.
-- Customer management, customer 360 view, contacts, addresses, identifiers and tags.
-- Opportunities and pipeline.
-- LMS integration contract, customer matching, read-only loan summaries, idempotency and reconciliation.
-- Database backup/restore procedure and data integrity tests.
+```text
+apps/web/src/features/<module>/   # screens and components
+apps/api/src/modules/<module>/    # <module>.router.ts and services
+packages/contracts/src/           # the module's Zod input/output schemas
+```
 
-### Chibuye — user experience, engagement and service modules
+### Completed
 
-- Frontend application shell, navigation, responsive design system and reusable UI components.
-- Dashboard and role-aware workspace screens (using agreed API contracts).
-- Tasks, activities and calendar experience.
-- Communication centre, templates and provider adapters.
-- Marketing campaigns and audience management.
-- Customer support, complaints, ticketing and SLA screens/services.
-- Document management UI and secure upload/download flows (using private storage APIs).
-- Notifications centre and user preferences.
-- Reports and analytics screens (with Frank agreeing the data contracts and access rules).
+- Monorepo structure (npm workspaces), tRPC API, React web app and single `npm run dev` command.
+- Prisma schema, initial migration on Neon and development seed.
+- Staff sign-in: Argon2id passwords, server-side sessions, login rate limiting, CSRF origin check, audit events for login/logout.
+- Permission-checked tRPC procedures (`protectedProcedure`, `permissionProcedure`).
+- Branded login page, application shell (header, collapsible sidebar) and admin dashboard design. The dashboard uses mock data from `apps/web/src/features/dashboard/mock-data.ts`.
 
-### Joint ownership
+### Module ownership
 
-- Workflow/automation engine and approval patterns.
-- Audit event taxonomy and immutable audit implementation.
-- API contracts, validation standards and error format.
-- Security reviews, threat modelling, code reviews and release approvals.
-- End-to-end tests, deployment, monitoring and incident response.
+| Module | Owner | Route | Scope |
+|---|---|---|---|
+| Leads | Frank | `/leads` | Capture, sources, qualification, scoring, assignment, duplicate review, conversion to customer |
+| Customers | Frank | `/customers` | Individual/business profiles, contacts, addresses, identifiers, tags, customer 360 view |
+| Opportunities | Frank | `/opportunities` | Pipeline stages, values, ownership, stalled alerts, hand-off to LMS application |
+| Users & roles | Frank | `/users` | Invite/deactivate users, roles and permissions, MFA for privileged roles, password reset, session timeout |
+| Branches | Frank | `/branches` | Branches, departments, employee profiles, branch access |
+| Settings | Frank | `/settings` | Institution configuration, numbering, currency/timezone, retention settings, integration settings |
+| Audit log | Frank | `/audit` | Audit event viewer and filters; append-only enforcement in the database |
+| LMS integration | Frank | — | Integration contract, customer matching, read-only loan summaries, idempotency, reconciliation |
+| Dashboard | Chibuye | `/` | Role-aware dashboard; replace mock data with data from the other modules' routers |
+| Tasks | Chibuye | `/tasks` | Tasks, activities, calls, meetings, field visits, reminders, calendar |
+| Communications | Chibuye | `/communications` | SMS/email/WhatsApp, templates, consent, delivery tracking, provider adapters |
+| Campaigns | Chibuye | `/campaigns` | Campaign planning, audiences, approval, delivery, attribution |
+| Support | Chibuye | `/support` | Tickets, complaints, priority, SLA, escalation, resolution |
+| Documents | Chibuye | `/documents` | Document metadata, secure upload/download via private storage, verification, expiry reminders |
+| Notifications | Chibuye | header bell | In-app notifications, preferences, read state, delivery retries |
+| Reports | Chibuye | `/reports` | Reports and analytics across modules |
 
-**Working agreement:** No developer may change a shared Prisma model or API contract unilaterally. Open a pull request, explain migration impact, obtain review from the other developer and test against a restored staging database. Each feature must include authorization tests, validation, audit behaviour and failure handling.
+### Shared foundations
+
+These are used by every module. The listed person maintains them; changes need review from the other developer.
+
+| Area | Maintainer | Location |
+|---|---|---|
+| Authentication, sessions, tRPC procedures and permission checks | Frank | `apps/api/src/modules/auth/`, `apps/api/src/trpc/` |
+| Prisma schema and migrations | Frank | `prisma/` |
+| App shell (header, sidebar, routing) and reusable UI components | Chibuye | `apps/web/src/components/` |
+| Brand tokens and styling | Chibuye | `apps/web/src/index.css` |
+| Workflow/automation engine and approvals | Joint | `apps/api/src/modules/workflows/` |
+| Audit event taxonomy, API error format, validation standards | Joint | `packages/contracts/` |
+| Security reviews, end-to-end tests, deployment, monitoring, incident response | Joint | — |
+
+### Working across modules
+
+- A module only reads or writes another module's data through that module's router or service, not by querying its tables directly.
+- When your module needs something from another module (for example, the dashboard needs pipeline totals), ask its owner to add a procedure, or open a pull request against their module for them to review.
+- **No developer may change a shared Prisma model or API contract unilaterally.** Open a pull request, explain migration impact, obtain review from the other developer and test against a restored staging database.
+- Each module must include authorization tests, validation, audit behaviour and failure handling (see section 10).
 
 ## 6. Data model and database rules
 
@@ -182,6 +206,8 @@ npx prisma generate
 npx prisma migrate dev --name initial_crm_schema
 npx prisma studio
 ```
+
+Run the API (port 3000) and web app (port 5173) together with `npm run dev`. `npm install` also runs `prisma generate`. Use `npm run dev:api` or `npm run dev:web` to run one on its own.
 
 For production, deploy reviewed migrations with `prisma migrate deploy`; never run `migrate dev` against production. Take and verify a backup/restore point before risky migrations. Test migrations on staging first.
 

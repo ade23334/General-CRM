@@ -1,0 +1,235 @@
+# Microfinance CRM
+
+A secure, multi-branch Customer Relationship Management platform for a microfinance institution. The CRM manages prospect acquisition, customer relationships, sales activities, customer service, communications, documents, reporting and integrations. The existing Loan Management System (LMS) remains the authoritative system for loan origination, approvals, disbursements, repayment schedules, balances and repayment transactions.
+
+> **Security and financial integrity notice:** This project handles sensitive personal information and may display information about people's financial relationships. No schema or software can honestly be described as having “no loopholes”. Security requires reviewed application code, least-privilege access, secure infrastructure, independent testing, operational controls and incident response. Do not deploy with real customer data until the production-readiness checklist in this document has been completed and independently reviewed.
+
+## 1. Product boundaries
+
+### The CRM owns
+
+- Leads, lead sources, qualification, assignment and conversion history.
+- CRM customer profiles and relationship ownership.
+- Customer contacts, addresses, tags and CRM notes.
+- Opportunities and sales pipeline.
+- Tasks, meetings, calls and follow-ups.
+- Customer communications and campaign records.
+- Customer support tickets, complaints and resolutions.
+- Document metadata and secure object-storage references.
+- CRM users, roles, permissions, branch access and CRM configuration.
+- CRM audit events, notifications, workflows, reporting and integration monitoring.
+
+### The LMS owns
+
+- Loan applications and credit decisions.
+- Loan product rules and loan pricing.
+- Loan agreements and loan account lifecycle.
+- Disbursements.
+- Interest, fees, penalties and repayment schedules.
+- Repayment transactions, allocations and loan balances.
+- Restructuring, settlement, write-offs and collections accounting where these are LMS functions.
+
+The CRM may display a read-only loan summary received from the LMS. It must not calculate or independently change an LMS loan balance. LMS data must show its source and last-synchronised time. If the LMS is unavailable, show the last known data as potentially stale rather than implying it is live.
+
+## 2. Technology baseline
+
+- **Frontend:** React + TypeScript.
+- **Backend:** Node.js + TypeScript (REST API; keep business rules on the server).
+- **Database:** Neon PostgreSQL.
+- **ORM:** Prisma.
+- **Validation:** Zod or an equivalent runtime validation library.
+- **API contract:** OpenAPI/Swagger.
+- **UI:** Tailwind CSS + shadcn/ui (or an agreed equivalent).
+- **File storage:** Private S3-compatible object storage; do not store uploaded files in PostgreSQL or expose public bucket URLs.
+- **Background processing:** A durable job/queue mechanism for notifications, workflows and LMS synchronisation. Do not rely on in-process timers for critical jobs.
+
+Pin compatible versions of Node.js, Prisma CLI and Prisma Client in the package manifest and lockfile. Upgrade them deliberately, not independently in production.
+
+## 3. Repository structure
+
+Recommended starting structure (adapt to the agreed framework without mixing frontend and backend business logic):
+
+```text
+microfinance-crm/
+├── apps/
+│   ├── web/                    # React application
+│   └── api/                    # Node.js API and business services
+├── packages/
+│   ├── contracts/              # Shared DTOs and validation contracts
+│   └── config/                 # Shared lint/TypeScript configuration
+├── prisma/
+│   ├── schema.prisma
+│   ├── migrations/
+│   └── seed.ts                 # Development-only seed data
+├── docs/
+│   ├── architecture.md
+│   ├── data-dictionary.md
+│   ├── api-contracts.md
+│   ├── security-and-privacy.md
+│   └── runbooks/
+├── .env.example
+├── package.json
+└── README.md
+```
+
+## 4. CRM modules and scope
+
+1. **Dashboard and workspace** — role-aware KPIs, personal work queues, branch summaries and date filters.
+2. **Lead management** — capture, sources, qualification, scoring rules, assignment, pipeline, duplicate review, follow-up and conversion.
+3. **Customer management** — individual/business profiles, contacts, addresses, identifiers, segmentation, relationship ownership, profile quality and customer 360 view.
+4. **Opportunities** — pipeline stages, estimated value, expected close date, ownership, stalled-opportunity alerts and conversion to an LMS application hand-off.
+5. **Tasks and activities** — calls, meetings, visits, reminders, recurring tasks, assignment, due dates and completion history.
+6. **Communication management** — SMS, email, WhatsApp provider integration, templates, consent/preferences, delivery tracking and communication timeline.
+7. **Marketing and campaigns** — campaign planning, audience selection, approval, delivery, lead attribution and performance.
+8. **Customer support and complaints** — ticket intake, categorisation, assignment, priority, SLA, escalation, investigation and resolution.
+9. **Document management** — metadata, private object-storage keys, verification status, versioning, access history and expiry reminders.
+10. **Loan relationship overview** — read-only LMS customer/loan references and snapshots, with sync freshness and reconciliation status.
+11. **Team and branch management** — branches, departments, CRM employee profiles, targets, assignments and workload visibility. This is not an HR/payroll module.
+12. **Reports and analytics** — leads, conversion, acquisition, activities, campaigns, service, branch and LMS-sourced portfolio summaries.
+13. **User and role management** — authentication integration, roles, permissions, branch/record scope and account lifecycle.
+14. **Workflow and automation** — event-triggered rules, conditions, actions, execution history, retries and approval routing.
+15. **Notifications** — in-app and provider-based delivery, preferences, read state and retry/error monitoring.
+16. **System settings** — institution configuration, custom values, numbering, templates, integrations and retention settings.
+17. **Audit logs and activity tracking** — attributable, append-only security and business event history.
+
+## 5. Developer ownership
+
+Ownership below is intended to reduce merge conflicts. Both developers must review security-sensitive changes and agree on shared contracts before implementation.
+
+### Frank — platform, data and CRM core
+
+- Technical architecture and repository conventions (jointly agreed with Chibuye).
+- Prisma schema, migrations, database constraints and seed strategy.
+- Authentication integration, user lifecycle, RBAC and branch/record-level authorization.
+- Branches, departments and CRM employee profiles.
+- Lead management, lead assignment, duplicate review and lead conversion.
+- Customer management, customer 360 view, contacts, addresses, identifiers and tags.
+- Opportunities and pipeline.
+- LMS integration contract, customer matching, read-only loan summaries, idempotency and reconciliation.
+- Database backup/restore procedure and data integrity tests.
+
+### Chibuye — user experience, engagement and service modules
+
+- Frontend application shell, navigation, responsive design system and reusable UI components.
+- Dashboard and role-aware workspace screens (using agreed API contracts).
+- Tasks, activities and calendar experience.
+- Communication centre, templates and provider adapters.
+- Marketing campaigns and audience management.
+- Customer support, complaints, ticketing and SLA screens/services.
+- Document management UI and secure upload/download flows (using private storage APIs).
+- Notifications centre and user preferences.
+- Reports and analytics screens (with Frank agreeing the data contracts and access rules).
+
+### Joint ownership
+
+- Workflow/automation engine and approval patterns.
+- Audit event taxonomy and immutable audit implementation.
+- API contracts, validation standards and error format.
+- Security reviews, threat modelling, code reviews and release approvals.
+- End-to-end tests, deployment, monitoring and incident response.
+
+**Working agreement:** No developer may change a shared Prisma model or API contract unilaterally. Open a pull request, explain migration impact, obtain review from the other developer and test against a restored staging database. Each feature must include authorization tests, validation, audit behaviour and failure handling.
+
+## 6. Data model and database rules
+
+The initial Prisma schema is in `prisma/schema.prisma`. It is a foundation, not a substitute for a reviewed data dictionary and migration plan.
+
+- Use UUID primary keys. Public business references (e.g. `LEAD-...`) are separate from internal IDs.
+- Every tenant-owned record carries `organizationId`; branch-scoped records also carry `branchId` where applicable.
+- Enforce tenant and branch scope in the API on every read and write. Never trust an `organizationId`, `branchId`, `ownerId` or `userId` supplied by the browser.
+- Use restrictive foreign-key deletion behaviour for business records. Prefer status changes/soft deletion and retention workflows over cascading deletion of customer or financial-reference history.
+- Use database unique constraints for identifiers and idempotency keys. Application-level “check then insert” logic alone is race-prone.
+- Store money as `Decimal`, never floating point. Store currency explicitly (ISO 4217 code); do not assume every customer or transaction is in ZMW.
+- Store timestamps as UTC (`timestamptz`) and convert for display using the institution/branch timezone.
+- Store national identifiers only when necessary. Encrypt the value at application level using managed keys; store a keyed HMAC/hash for duplicate lookup. Never log plaintext identifiers.
+- Store files in private object storage. The database stores metadata and opaque object keys only. Validate MIME type and file signature, scan uploads for malware, limit size, and issue short-lived signed URLs after authorization.
+- Passwords must be hashed using Argon2id or an appropriately configured modern password hashing scheme. Never store plaintext passwords or reversible password encryption.
+- API keys, OAuth secrets, provider credentials and encryption keys must live in a secrets manager/environment, never in source control or ordinary database settings.
+- Audit events must be append-only. Enforce this with database permissions and PostgreSQL triggers/migrations; Prisma alone does not make a table immutable.
+- Avoid storing full card, bank login or mobile-money credentials. Use payment-provider tokens/references where needed.
+
+## 7. Neon and Prisma setup
+
+Create a Neon project and two connection strings:
+
+- `DATABASE_URL`: pooled connection string for the running application.
+- `DIRECT_URL`: direct (non-pooled) connection string for Prisma migrations and administrative schema operations.
+
+Keep both secrets outside source control. Add them to the deployment platform's secret manager. A local `.env` file must be ignored by Git.
+
+Example `.env.example` (placeholders only):
+
+```dotenv
+# Neon pooled connection string for application traffic
+DATABASE_URL="postgresql://USER:PASSWORD@HOST/DB?sslmode=require"
+
+# Neon direct connection string for migrations
+DIRECT_URL="postgresql://USER:PASSWORD@HOST/DB?sslmode=require"
+
+# Application settings
+NODE_ENV="development"
+APP_URL="http://localhost:5173"
+API_URL="http://localhost:3000"
+```
+
+Suggested commands (adjust to the pinned Prisma version and package scripts):
+
+```bash
+npm install
+npx prisma validate
+npx prisma generate
+npx prisma migrate dev --name initial_crm_schema
+npx prisma studio
+```
+
+For production, deploy reviewed migrations with `prisma migrate deploy`; never run `migrate dev` against production. Take and verify a backup/restore point before risky migrations. Test migrations on staging first.
+
+## 8. Security requirements — release blockers
+
+1. **Authentication:** use a maintained authentication library/provider; enforce MFA for privileged roles; secure sessions/cookies; rate-limit login and recovery; protect against credential stuffing.
+2. **Authorization:** deny by default. Check permission + tenant + branch + record ownership on the server for every endpoint. Hiding a button in the UI is not authorization.
+3. **Separation of duties:** users who create or edit sensitive records should not automatically be able to approve their own restricted actions. Define approval thresholds and maker-checker controls with the institution.
+4. **Sensitive data:** classify fields; minimize collection; encrypt in transit and at rest; encrypt highly sensitive identifiers at application level; redact logs and error messages.
+5. **Audit:** record actor, action, entity, entity ID, timestamp, request/correlation ID and safe before/after values. Do not place secrets or full identity documents in audit JSON.
+6. **File security:** private buckets, malware scanning, file-signature checks, access authorization, short-lived download URLs and access logging.
+7. **API security:** schema validation, output encoding, CSRF protection where cookie sessions are used, CORS allowlist, rate limits, secure headers and safe error responses.
+8. **Database security:** separate migration and runtime credentials; runtime role must not own schema or have DDL privileges; use least-privilege grants and TLS.
+9. **Integrations:** authenticate LMS webhooks/API calls, verify signatures, use idempotency keys, replay protection, retry queues and dead-letter handling.
+10. **Resilience:** encrypted backups, point-in-time recovery where available, tested restores, monitoring, alerting and a documented incident response plan.
+11. **Privacy:** document lawful purpose, notices/consent where applicable, access/correction requests, retention schedules and secure disposal. Obtain local legal/compliance review for applicable Zambian requirements.
+12. **Testing:** authorization matrix tests, cross-branch isolation tests, tenant-isolation tests, duplicate/race tests, integration replay tests, penetration testing and dependency scanning.
+
+## 9. Critical implementation notes
+
+- The Prisma schema intentionally models CRM ownership and LMS read-only references; it does not recreate loan accounting or repayment tables.
+- The `AuditEvent` model is an event record. Make it append-only using a dedicated database role and a PostgreSQL trigger that rejects `UPDATE` and `DELETE`. Consider exporting signed/immutable audit archives to separate storage.
+- Prisma does not express every PostgreSQL constraint or security policy. Add reviewed SQL migrations for composite tenant-safe foreign keys, append-only triggers, row-level security (if adopted), and any partial indexes required by the final authorization model.
+- A relation existing in the schema does not prove the caller is allowed to access it. Implement authorization centrally in the API/service layer.
+- Before production, review all `onDelete` actions, indexes, retention periods, field encryption, access scopes and the institution's actual workflows with the business owner and security reviewer.
+
+## 10. Definition of done for every feature
+
+- Business acceptance criteria documented.
+- API input/output contracts and validation implemented.
+- Server-side permission, tenant and branch checks tested.
+- Database constraints and migration reviewed.
+- Audit events created for sensitive actions.
+- Error, retry and duplicate-submission behaviour tested.
+- Unit and integration tests pass.
+- UI loading, empty, success and error states implemented.
+- No secrets or sensitive personal data in logs.
+- Documentation and release notes updated.
+
+## 11. Suggested first sprint
+
+1. Confirm the existing LMS technology, API capabilities, customer identifier and integration owner.
+2. Agree whether the CRM is single-institution or will support multiple institutions (schema starts with organization/tenant support).
+3. Confirm branch hierarchy, user roles, data visibility and approval separation.
+4. Review and refine the Prisma schema with both developers.
+5. Implement authentication, organization/branch context and permission middleware before customer-facing endpoints.
+6. Build lead and customer foundations with audit events and automated tests.
+7. Build a staging environment and test backup/restore before loading any real data.
+
+---
+
+**Project rule:** Real customer data must not be used in development, screenshots, test fixtures or AI coding tools. Use synthetic records until the institution has approved a secure, documented test-data process.

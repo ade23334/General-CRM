@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -266,48 +267,69 @@ enum IdentifierType {
   @@schema("crm")
 }
 
-model Organization {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String
-  code        String   @unique
-  timezone    String   @default("Africa/Lusaka")
-  currency    String   @default("ZMW") @db.Char(3)
-  status      RecordStatus @default(ACTIVE)
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+enum ServiceCategory {
+  LOAN
+  SAVINGS
+  INSURANCE
+  OTHER
 
-  branches       Branch[]
-  departments    Department[]
-  users          User[]
-  roles          Role[]
-  leadSources    LeadSource[]
-  leads          Lead[]
-  customers      Customer[]
-  opportunities  Opportunity[]
-  tasks          Task[]
-  activities     Activity[]
-  messages       CommunicationMessage[]
-  campaigns      Campaign[]
-  tickets        SupportTicket[]
-  documents      CustomerDocument[]
-  lmsLinks       LmsCustomerLink[]
-  loanSnapshots  LmsLoanSnapshot[]
+  @@schema("crm")
+}
+
+/// Fixed phases of the lead journey. Checklists per phase are configured in settings.
+enum LeadJourneyPhase {
+  CAPTURE
+  FIRST_CONTACT
+  NEEDS_ASSESSMENT
+  QUALIFICATION
+  CONVERSION
+
+  @@schema("crm")
+}
+
+model Organization {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  code      String       @unique
+  timezone  String       @default("Africa/Lusaka")
+  currency  String       @default("ZMW") @db.Char(3)
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @db.Timestamptz(6)
+
+  branches          Branch[]
+  departments       Department[]
+  users             User[]
+  roles             Role[]
+  leadSources       LeadSource[]
+  services          Service[]
+  lookupValues      LookupValue[]
+  leads             Lead[]
+  customers         Customer[]
+  opportunities     Opportunity[]
+  tasks             Task[]
+  activities        Activity[]
+  messages          CommunicationMessage[]
+  campaigns         Campaign[]
+  tickets           SupportTicket[]
+  documents         CustomerDocument[]
+  lmsLinks          LmsCustomerLink[]
+  loanSnapshots     LmsLoanSnapshot[]
   integrationEvents IntegrationEvent[]
-  notifications Notification[]
-  workflows      WorkflowDefinition[]
-  workflowRuns   WorkflowExecution[]
-  auditEvents    AuditEvent[]
-  tags           Tag[]
-  settings       SystemSetting[]
+  notifications     Notification[]
+  workflows         WorkflowDefinition[]
+  workflowRuns      WorkflowExecution[]
+  auditEvents       AuditEvent[]
+  tags              Tag[]
+  settings          SystemSetting[]
 
   @@index([status])
-
   @@schema("core")
 }
 
 model Branch {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String   @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
   code           String
   name           String
   address        String?
@@ -315,151 +337,147 @@ model Branch {
   email          String?
   timezone       String?
   status         RecordStatus @default(ACTIVE)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  users        User[]
-  userAccesses UserBranchAccess[]
-  departments  Department[]
-  leads        Lead[]
-  customers    Customer[]
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  users         User[]
+  userAccesses  UserBranchAccess[]
+  departments   Department[]
+  leads         Lead[]
+  customers     Customer[]
   opportunities Opportunity[]
-  tasks        Task[]
-  activities   Activity[]
-  campaigns    Campaign[]
-  tickets      SupportTicket[]
+  tasks         Task[]
+  activities    Activity[]
+  campaigns     Campaign[]
+  tickets       SupportTicket[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, status])
-
   @@schema("core")
 }
 
 model Department {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String   @db.Uuid
-  branchId       String?  @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  branchId       String?      @db.Uuid
   name           String
   code           String
   description    String?
   status         RecordStatus @default(ACTIVE)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch       Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict)
   users        User[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, branchId])
-
   @@schema("core")
 }
 
 model User {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String   @db.Uuid
-  branchId       String?  @db.Uuid
-  departmentId   String?  @db.Uuid
-  email          String
-  normalizedEmail String
-  passwordHash   String?
-  firstName      String
-  lastName       String
-  phone          String?
-  status         UserStatus @default(INVITED)
-  mfaEnabled     Boolean @default(false)
-  lastLoginAt    DateTime? @db.Timestamptz(6)
-  passwordChangedAt DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  deletedAt      DateTime? @db.Timestamptz(6)
+  id                String     @id @default(uuid()) @db.Uuid
+  organizationId    String     @db.Uuid
+  branchId          String?    @db.Uuid
+  departmentId      String?    @db.Uuid
+  email             String
+  normalizedEmail   String
+  passwordHash      String?
+  firstName         String
+  lastName          String
+  phone             String?
+  status            UserStatus @default(INVITED)
+  mfaEnabled        Boolean    @default(false)
+  lastLoginAt       DateTime?  @db.Timestamptz(6)
+  passwordChangedAt DateTime?  @db.Timestamptz(6)
+  createdAt         DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt         DateTime?  @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch       Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  roles        UserRole[]
-  branchAccess UserBranchAccess[]
-  employeeProfile EmployeeProfile?
-  ownedLeads   Lead[] @relation("LeadOwner")
-  createdLeads Lead[] @relation("LeadCreator")
-  leadAssignments LeadAssignment[]
-  leadNotes    LeadNote[]
-  ownedCustomers Customer[] @relation("CustomerOwner")
-  createdCustomers Customer[] @relation("CustomerCreator")
-  ownedOpportunities Opportunity[] @relation("OpportunityOwner")
-  createdOpportunities Opportunity[] @relation("OpportunityCreator")
-  assignedTasks Task[] @relation("TaskAssignee")
-  createdTasks Task[] @relation("TaskCreator")
-  assignedActivities Activity[] @relation("ActivityAssignee")
-  createdActivities Activity[] @relation("ActivityCreator")
-  sentMessages CommunicationMessage[] @relation("MessageSender")
-  createdCampaigns Campaign[]
-  assignedTickets SupportTicket[] @relation("TicketAssignee")
-  createdTickets SupportTicket[] @relation("TicketCreator")
-  ticketComments TicketComment[]
-  uploadedDocuments CustomerDocument[]
-  notifications Notification[]
-  createdWorkflows WorkflowDefinition[]
-  workflowRuns WorkflowExecution[]
-  auditEvents AuditEvent[]
-  passwordResetTokens PasswordResetToken[]
+  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch                  Branch?                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department              Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  roles                   UserRole[]
+  branchAccess            UserBranchAccess[]
+  employeeProfile         EmployeeProfile?
+  ownedLeads              Lead[]                   @relation("LeadOwner")
+  createdLeads            Lead[]                   @relation("LeadCreator")
+  leadAssignments         LeadAssignment[]
+  leadNotes               LeadNote[]
+  ownedCustomers          Customer[]               @relation("CustomerOwner")
+  createdCustomers        Customer[]               @relation("CustomerCreator")
+  ownedOpportunities      Opportunity[]            @relation("OpportunityOwner")
+  createdOpportunities    Opportunity[]            @relation("OpportunityCreator")
+  assignedTasks           Task[]                   @relation("TaskAssignee")
+  createdTasks            Task[]                   @relation("TaskCreator")
+  assignedActivities      Activity[]               @relation("ActivityAssignee")
+  createdActivities       Activity[]               @relation("ActivityCreator")
+  sentMessages            CommunicationMessage[]   @relation("MessageSender")
+  createdCampaigns        Campaign[]
+  assignedTickets         SupportTicket[]          @relation("TicketAssignee")
+  createdTickets          SupportTicket[]          @relation("TicketCreator")
+  ticketComments          TicketComment[]
+  uploadedDocuments       CustomerDocument[]
+  notifications           Notification[]
+  createdWorkflows        WorkflowDefinition[]
+  workflowRuns            WorkflowExecution[]
+  auditEvents             AuditEvent[]
+  passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
-  sessions UserSession[]
+  sessions                UserSession[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, normalizedEmail])
   @@index([organizationId, branchId, status])
   @@index([organizationId, departmentId])
-
   @@schema("core")
 }
 
 model EmployeeProfile {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  userId         String @unique @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @unique @db.Uuid
   employeeNumber String
   jobTitle       String?
-  managerUserId  String? @db.Uuid
+  managerUserId  String?   @db.Uuid
   startDate      DateTime? @db.Date
   endDate        DateTime? @db.Date
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@unique([organizationId, employeeNumber])
   @@index([organizationId])
-
   @@schema("core")
 }
 
 model Role {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
   name           String
   code           String
   description    String?
-  isSystem       Boolean @default(false)
+  isSystem       Boolean  @default(false)
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  users UserRole[]
-  permissions RolePermission[]
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  users        UserRole[]
+  permissions  RolePermission[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
-
   @@schema("core")
 }
 
 model Permission {
-  id          String @id @default(uuid()) @db.Uuid
-  code        String @unique
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
   description String?
   roles       RolePermission[]
 
@@ -467,51 +485,51 @@ model Permission {
 }
 
 model UserRole {
-  id        String @id @default(uuid()) @db.Uuid
-  userId    String @db.Uuid
-  roleId    String @db.Uuid
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
   @@unique([userId, roleId])
   @@index([roleId])
-
   @@schema("core")
 }
 
 model RolePermission {
-  id           String @id @default(uuid()) @db.Uuid
-  roleId       String @db.Uuid
-  permissionId String @db.Uuid
-  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+  id           String     @id @default(uuid()) @db.Uuid
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
   @@unique([roleId, permissionId])
   @@index([permissionId])
-
   @@schema("core")
 }
 
 model UserBranchAccess {
-  id        String @id @default(uuid()) @db.Uuid
-  userId    String @db.Uuid
-  branchId  String @db.Uuid
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  branchId  String   @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(6)
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   // Branch membership must also be validated against the user's organization in the service layer.
   @@unique([userId, branchId])
   @@index([branchId])
-
   @@schema("core")
 }
 
 model PasswordResetToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  tokenHash String   @unique
-  expiresAt DateTime @db.Timestamptz(6)
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(6)
   usedAt    DateTime? @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -521,12 +539,12 @@ model PasswordResetToken {
 }
 
 model EmailVerificationToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  tokenHash String   @unique
-  expiresAt DateTime @db.Timestamptz(6)
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime  @db.Timestamptz(6)
   verifiedAt DateTime? @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -536,15 +554,15 @@ model EmailVerificationToken {
 }
 
 model UserSession {
-  id                String   @id @default(uuid()) @db.Uuid
-  userId            String   @db.Uuid
-  refreshTokenHash  String   @unique
-  ipAddress         String?
-  userAgent         String?
-  expiresAt         DateTime @db.Timestamptz(6)
-  lastUsedAt        DateTime? @db.Timestamptz(6)
-  revokedAt         DateTime? @db.Timestamptz(6)
-  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  ipAddress        String?
+  userAgent        String?
+  expiresAt        DateTime  @db.Timestamptz(6)
+  lastUsedAt       DateTime? @db.Timestamptz(6)
+  revokedAt        DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -555,67 +573,81 @@ model UserSession {
 }
 
 model LeadSource {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
   name           String
   code           String
   description    String?
-  isActive       Boolean @default(true)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  leads Lead[]
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  leads          Lead[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
-
   @@schema("crm")
 }
 
 model Lead {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String @db.Uuid
-  sourceId       String? @db.Uuid
-  ownerId        String? @db.Uuid
-  createdById    String @db.Uuid
-  reference      String
-  firstName      String
-  lastName       String
-  businessName   String?
-  email          String?
-  normalizedEmail String?
-  phone          String
-  normalizedPhone String
-  customerType   CustomerType @default(INDIVIDUAL)
-  status         LeadStatus @default(NEW)
-  temperature    LeadTemperature @default(WARM)
-  interestedProduct String?
-  estimatedAmount Decimal? @db.Decimal(19, 4)
-  currency       String? @db.Char(3)
-  qualificationScore Int?
+  id                     String           @id @default(uuid()) @db.Uuid
+  organizationId         String           @db.Uuid
+  branchId               String           @db.Uuid
+  sourceId               String?          @db.Uuid
+  ownerId                String?          @db.Uuid
+  createdById            String           @db.Uuid
+  reference              String
+  firstName              String
+  lastName               String
+  businessName           String?
+  email                  String?
+  normalizedEmail        String?
+  phone                  String
+  normalizedPhone        String
+  customerType           CustomerType     @default(INDIVIDUAL)
+  status                 LeadStatus       @default(NEW)
+  temperature            LeadTemperature  @default(WARM)
+  interestedProduct      String?
+  journeyPhase           LeadJourneyPhase @default(CAPTURE)
+  /// Checklist progress keyed by checklist item id: { "<id>": { "doneAt": ISO, "doneById": uuid } }
+  journeyChecklist       Json             @default("{}")
+  serviceId              String?          @db.Uuid
+  requestedTermMonths    Int?
+  loanPurposeId          String?          @db.Uuid
+  monthlyIncome          Decimal?         @db.Decimal(19, 4)
+  hasExistingLoans       Boolean?
+  existingLoansNotes     String?
+  firstContactAt         DateTime?        @db.Timestamptz(6)
+  firstContactChannel    ActivityType?
+  firstContactOutcome    String?
+  estimatedAmount        Decimal?         @db.Decimal(19, 4)
+  currency               String?          @db.Char(3)
+  qualificationScore     Int?
   disqualificationReason String?
-  lostReason     String?
-  notes          String?
-  convertedCustomerId String? @db.Uuid
-  convertedAt    DateTime? @db.Timestamptz(6)
-  lastContactedAt DateTime? @db.Timestamptz(6)
-  nextFollowUpAt DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  deletedAt      DateTime? @db.Timestamptz(6)
+  lostReason             String?
+  notes                  String?
+  convertedCustomerId    String?          @db.Uuid
+  convertedAt            DateTime?        @db.Timestamptz(6)
+  lastContactedAt        DateTime?        @db.Timestamptz(6)
+  nextFollowUpAt         DateTime?        @db.Timestamptz(6)
+  createdAt              DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @db.Timestamptz(6)
+  deletedAt              DateTime?        @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  source LeadSource? @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  owner User? @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  createdBy User @relation("LeadCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  convertedCustomer Customer? @relation("LeadConvertedCustomer", fields: [convertedCustomerId], references: [id], onDelete: Restrict)
-  assignments LeadAssignment[]
-  notesHistory LeadNote[]
-  opportunities Opportunity[]
-  tasks Task[]
-  activities Activity[]
-  documents CustomerDocument[]
-  messages CommunicationMessage[]
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch             Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  source             LeadSource?            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  owner              User?                  @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy          User                   @relation("LeadCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  convertedCustomer  Customer?              @relation("LeadConvertedCustomer", fields: [convertedCustomerId], references: [id], onDelete: Restrict)
+  service            Service?               @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  loanPurpose        LookupValue?           @relation("LeadLoanPurpose", fields: [loanPurposeId], references: [id], onDelete: Restrict)
+  assignments        LeadAssignment[]
+  notesHistory       LeadNote[]
+  opportunities      Opportunity[]
+  tasks              Task[]
+  activities         Activity[]
+  documents          CustomerDocument[]
+  messages           CommunicationMessage[]
   campaignRecipients CampaignRecipient[]
 
   @@unique([organizationId, id])
@@ -625,86 +657,86 @@ model Lead {
   @@index([organizationId, normalizedPhone])
   @@index([organizationId, normalizedEmail])
   @@index([organizationId, nextFollowUpAt])
-
+  @@index([organizationId, journeyPhase])
   @@schema("crm")
 }
 
 model LeadAssignment {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  leadId         String @db.Uuid
-  assignedToId   String @db.Uuid
-  assignedById   String @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  leadId         String    @db.Uuid
+  assignedToId   String    @db.Uuid
+  assignedById   String    @db.Uuid
   reason         String?
-  assignedAt     DateTime @default(now()) @db.Timestamptz(6)
+  assignedAt     DateTime  @default(now()) @db.Timestamptz(6)
   endedAt        DateTime? @db.Timestamptz(6)
-  lead Lead @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  assignedTo User @relation(fields: [assignedToId], references: [id], onDelete: Restrict)
+  lead           Lead      @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  assignedTo     User      @relation(fields: [assignedToId], references: [id], onDelete: Restrict)
+
   @@index([organizationId, leadId, assignedAt])
   @@index([organizationId, assignedToId, endedAt])
-
   @@schema("crm")
 }
 
 model LeadNote {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  leadId         String @db.Uuid
-  authorId       String @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  leadId         String   @db.Uuid
+  authorId       String   @db.Uuid
   body           String
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  lead Lead @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
-  @@index([organizationId, leadId, createdAt])
+  lead           Lead     @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  author         User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId, leadId, createdAt])
   @@schema("crm")
 }
 
 model Customer {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String @db.Uuid
-  ownerId        String? @db.Uuid
-  createdById    String @db.Uuid
-  reference      String
-  customerType   CustomerType
-  status         CustomerStatus @default(ACTIVE)
-  firstName      String?
-  middleName     String?
-  lastName       String?
-  businessName   String?
-  normalizedName String
-  primaryEmail   String?
-  normalizedEmail String?
-  primaryPhone   String?
-  normalizedPhone String?
-  dateOfBirth    DateTime? @db.Date
-  profileCompleteness Int @default(0)
-  relationshipStartedAt DateTime @default(now()) @db.Timestamptz(6)
-  lastInteractionAt DateTime? @db.Timestamptz(6)
-  notes          String?
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  deletedAt      DateTime? @db.Timestamptz(6)
+  id                    String         @id @default(uuid()) @db.Uuid
+  organizationId        String         @db.Uuid
+  branchId              String         @db.Uuid
+  ownerId               String?        @db.Uuid
+  createdById           String         @db.Uuid
+  reference             String
+  customerType          CustomerType
+  status                CustomerStatus @default(ACTIVE)
+  firstName             String?
+  middleName            String?
+  lastName              String?
+  businessName          String?
+  normalizedName        String
+  primaryEmail          String?
+  normalizedEmail       String?
+  primaryPhone          String?
+  normalizedPhone       String?
+  dateOfBirth           DateTime?      @db.Date
+  profileCompleteness   Int            @default(0)
+  relationshipStartedAt DateTime       @default(now()) @db.Timestamptz(6)
+  lastInteractionAt     DateTime?      @db.Timestamptz(6)
+  notes                 String?
+  createdAt             DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime       @updatedAt @db.Timestamptz(6)
+  deletedAt             DateTime?      @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  owner User? @relation("CustomerOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  createdBy User @relation("CustomerCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  convertedFromLeads Lead[] @relation("LeadConvertedCustomer")
-  contacts CustomerContact[]
-  addresses CustomerAddress[]
-  identifiers CustomerIdentifier[]
-  tags CustomerTag[]
-  opportunities Opportunity[]
-  tasks Task[]
-  activities Activity[]
-  messages CommunicationMessage[]
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch             Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  owner              User?                  @relation("CustomerOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy          User                   @relation("CustomerCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  convertedFromLeads Lead[]                 @relation("LeadConvertedCustomer")
+  contacts           CustomerContact[]
+  addresses          CustomerAddress[]
+  identifiers        CustomerIdentifier[]
+  tags               CustomerTag[]
+  opportunities      Opportunity[]
+  tasks              Task[]
+  activities         Activity[]
+  messages           CommunicationMessage[]
   campaignRecipients CampaignRecipient[]
-  tickets SupportTicket[]
-  documents CustomerDocument[]
-  lmsLink LmsCustomerLink?
-  loanSnapshots LmsLoanSnapshot[]
+  tickets            SupportTicket[]
+  documents          CustomerDocument[]
+  lmsLink            LmsCustomerLink?
+  loanSnapshots      LmsLoanSnapshot[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, reference])
@@ -713,497 +745,491 @@ model Customer {
   @@index([organizationId, normalizedPhone])
   @@index([organizationId, normalizedEmail])
   @@index([organizationId, normalizedName])
-
   @@schema("crm")
 }
 
 model CustomerContact {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  customerId     String @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  customerId     String   @db.Uuid
   name           String
   relationship   String?
   phone          String?
   email          String?
-  isPrimary      Boolean @default(false)
+  isPrimary      Boolean  @default(false)
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  @@index([organizationId, customerId])
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId, customerId])
   @@schema("crm")
 }
 
 model CustomerAddress {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  customerId     String @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  customerId     String   @db.Uuid
   addressType    String
   line1          String
   line2          String?
   city           String?
   province       String?
-  countryCode    String? @db.Char(2)
+  countryCode    String?  @db.Char(2)
   postalCode     String?
-  isPrimary      Boolean @default(false)
+  isPrimary      Boolean  @default(false)
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  @@index([organizationId, customerId])
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId, customerId])
   @@schema("crm")
 }
 
 model CustomerIdentifier {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  customerId     String @db.Uuid
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  customerId     String         @db.Uuid
   type           IdentifierType
   encryptedValue String
   lookupHash     String
-  issuingCountry String? @db.Char(2)
-  expiresAt      DateTime? @db.Date
-  verifiedAt     DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  issuingCountry String?        @db.Char(2)
+  expiresAt      DateTime?      @db.Date
+  verifiedAt     DateTime?      @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
   @@unique([organizationId, type, lookupHash])
   @@index([organizationId, customerId])
-
   @@schema("crm")
 }
 
 model Tag {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
   name           String
-  color           String?
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customerTags CustomerTag[]
-  @@unique([organizationId, name])
+  color          String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customerTags   CustomerTag[]
 
+  @@unique([organizationId, name])
   @@schema("crm")
 }
 
 model CustomerTag {
-  id         String @id @default(uuid()) @db.Uuid
-  customerId String @db.Uuid
-  tagId      String @db.Uuid
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  tag Tag @relation(fields: [tagId], references: [id], onDelete: Restrict)
-  @@unique([customerId, tagId])
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @db.Uuid
+  tagId      String   @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Restrict)
 
+  @@unique([customerId, tagId])
   @@schema("crm")
 }
 
 model Opportunity {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String @db.Uuid
-  leadId         String? @db.Uuid
-  customerId     String? @db.Uuid
-  ownerId        String? @db.Uuid
-  createdById    String @db.Uuid
-  reference      String
-  name           String
-  description    String?
-  stage          String
-  status         OpportunityStatus @default(OPEN)
-  estimatedValue Decimal? @db.Decimal(19, 4)
-  currency       String? @db.Char(3)
-  probability    Int?
-  expectedCloseAt DateTime? @db.Date
-  lossReason     String?
-  wonAt          DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  deletedAt      DateTime? @db.Timestamptz(6)
+  id              String            @id @default(uuid()) @db.Uuid
+  organizationId  String            @db.Uuid
+  branchId        String            @db.Uuid
+  leadId          String?           @db.Uuid
+  customerId      String?           @db.Uuid
+  ownerId         String?           @db.Uuid
+  createdById     String            @db.Uuid
+  reference       String
+  name            String
+  description     String?
+  stage           String
+  status          OpportunityStatus @default(OPEN)
+  estimatedValue  Decimal?          @db.Decimal(19, 4)
+  currency        String?           @db.Char(3)
+  probability     Int?
+  serviceId       String?           @db.Uuid
+  expectedCloseAt DateTime?         @db.Date
+  lossReason      String?
+  wonAt           DateTime?         @db.Timestamptz(6)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(6)
+  deletedAt       DateTime?         @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  owner User? @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  createdBy User @relation("OpportunityCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  tasks Task[]
-  activities Activity[]
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  service      Service?     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  owner        User?        @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("OpportunityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tasks        Task[]
+  activities   Activity[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, reference])
   @@index([organizationId, branchId, status, stage])
   @@index([organizationId, ownerId, expectedCloseAt])
-
   @@schema("crm")
 }
 
 model Task {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String? @db.Uuid
-  createdById    String @db.Uuid
-  assignedToId   String? @db.Uuid
-  leadId         String? @db.Uuid
-  customerId     String? @db.Uuid
-  opportunityId  String? @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  branchId       String?      @db.Uuid
+  createdById    String       @db.Uuid
+  assignedToId   String?      @db.Uuid
+  leadId         String?      @db.Uuid
+  customerId     String?      @db.Uuid
+  opportunityId  String?      @db.Uuid
   reference      String
   title          String
   description    String?
-  status         TaskStatus @default(OPEN)
+  status         TaskStatus   @default(OPEN)
   priority       TaskPriority @default(NORMAL)
-  dueAt          DateTime? @db.Timestamptz(6)
-  completedAt    DateTime? @db.Timestamptz(6)
-  reminderAt     DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  dueAt          DateTime?    @db.Timestamptz(6)
+  completedAt    DateTime?    @db.Timestamptz(6)
+  reminderAt     DateTime?    @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  createdBy User @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  assignedTo User? @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
-  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedTo   User?        @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, reference])
   @@index([organizationId, assignedToId, status, dueAt])
   @@index([organizationId, branchId, status, dueAt])
-
   @@schema("crm")
 }
 
 model Activity {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String? @db.Uuid
-  createdById    String @db.Uuid
-  assignedToId   String? @db.Uuid
-  leadId         String? @db.Uuid
-  customerId     String? @db.Uuid
-  opportunityId  String? @db.Uuid
-  type           ActivityType
-  subject        String
-  description    String?
-  occurredAt     DateTime @default(now()) @db.Timestamptz(6)
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @db.Uuid
+  branchId        String?      @db.Uuid
+  createdById     String       @db.Uuid
+  assignedToId    String?      @db.Uuid
+  leadId          String?      @db.Uuid
+  customerId      String?      @db.Uuid
+  opportunityId   String?      @db.Uuid
+  type            ActivityType
+  subject         String
+  description     String?
+  occurredAt      DateTime     @default(now()) @db.Timestamptz(6)
   durationMinutes Int?
-  outcome        String?
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  outcome         String?
+  createdAt       DateTime     @default(now()) @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  createdBy User @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  assignedTo User? @relation("ActivityAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
-  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedTo   User?        @relation("ActivityAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, occurredAt])
   @@index([organizationId, customerId, occurredAt])
   @@index([organizationId, leadId, occurredAt])
-
   @@schema("crm")
 }
 
 model CommunicationMessage {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  customerId     String? @db.Uuid
-  leadId         String? @db.Uuid
-  senderUserId   String? @db.Uuid
-  channel        CommunicationChannel
-  direction      MessageDirection
-  status         MessageStatus @default(QUEUED)
-  recipient      String
-  subject        String?
-  body           String
-  provider       String?
+  id                String               @id @default(uuid()) @db.Uuid
+  organizationId    String               @db.Uuid
+  customerId        String?              @db.Uuid
+  leadId            String?              @db.Uuid
+  senderUserId      String?              @db.Uuid
+  channel           CommunicationChannel
+  direction         MessageDirection
+  status            MessageStatus        @default(QUEUED)
+  recipient         String
+  subject           String?
+  body              String
+  provider          String?
   providerMessageId String?
-  failureCode    String?
-  sentAt         DateTime? @db.Timestamptz(6)
-  deliveredAt    DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  failureCode       String?
+  sentAt            DateTime?            @db.Timestamptz(6)
+  deliveredAt       DateTime?            @db.Timestamptz(6)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  sender User? @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: Restrict)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  sender       User?        @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: Restrict)
 
+  @@unique([organizationId, provider, providerMessageId])
   @@index([organizationId, customerId, createdAt])
   @@index([organizationId, leadId, createdAt])
   @@index([organizationId, status, createdAt])
-  @@unique([organizationId, provider, providerMessageId])
-
   @@schema("crm")
 }
 
 model Campaign {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String? @db.Uuid
-  createdById    String @db.Uuid
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  branchId       String?              @db.Uuid
+  createdById    String               @db.Uuid
   name           String
   description    String?
   channel        CommunicationChannel
-  status         CampaignStatus @default(DRAFT)
-  budget         Decimal? @db.Decimal(19, 4)
-  currency       String? @db.Char(3)
-  startsAt       DateTime? @db.Timestamptz(6)
-  endsAt         DateTime? @db.Timestamptz(6)
-  approvedById   String? @db.Uuid
-  approvedAt     DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  status         CampaignStatus       @default(DRAFT)
+  budget         Decimal?             @db.Decimal(19, 4)
+  currency       String?              @db.Char(3)
+  startsAt       DateTime?            @db.Timestamptz(6)
+  endsAt         DateTime?            @db.Timestamptz(6)
+  approvedById   String?              @db.Uuid
+  approvedAt     DateTime?            @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  recipients CampaignRecipient[]
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch?             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy    User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  recipients   CampaignRecipient[]
 
   @@index([organizationId, status, startsAt])
-
   @@schema("crm")
 }
 
 model CampaignRecipient {
-  id             String @id @default(uuid()) @db.Uuid
-  campaignId     String @db.Uuid
-  customerId     String? @db.Uuid
-  leadId         String? @db.Uuid
-  destination    String
-  status         RecipientStatus @default(PENDING)
+  id                String          @id @default(uuid()) @db.Uuid
+  campaignId        String          @db.Uuid
+  customerId        String?         @db.Uuid
+  leadId            String?         @db.Uuid
+  destination       String
+  status            RecipientStatus @default(PENDING)
   providerMessageId String?
-  sentAt         DateTime? @db.Timestamptz(6)
-  deliveredAt    DateTime? @db.Timestamptz(6)
-  respondedAt    DateTime? @db.Timestamptz(6)
-  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  sentAt            DateTime?       @db.Timestamptz(6)
+  deliveredAt       DateTime?       @db.Timestamptz(6)
+  respondedAt       DateTime?       @db.Timestamptz(6)
+  campaign          Campaign        @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  customer          Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead              Lead?           @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
   @@index([campaignId, status])
   @@index([customerId])
-
   @@schema("crm")
 }
 
 model SupportTicket {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  branchId       String? @db.Uuid
-  customerId     String? @db.Uuid
-  createdById    String @db.Uuid
-  assignedToId   String? @db.Uuid
-  reference      String
-  subject        String
-  description    String
-  category       String
-  status         TicketStatus @default(OPEN)
-  priority       TicketPriority @default(NORMAL)
-  source         String?
-  dueAt          DateTime? @db.Timestamptz(6)
-  firstResponseAt DateTime? @db.Timestamptz(6)
-  resolvedAt     DateTime? @db.Timestamptz(6)
-  closedAt       DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @db.Uuid
+  branchId        String?        @db.Uuid
+  customerId      String?        @db.Uuid
+  createdById     String         @db.Uuid
+  assignedToId    String?        @db.Uuid
+  reference       String
+  subject         String
+  description     String
+  category        String
+  status          TicketStatus   @default(OPEN)
+  priority        TicketPriority @default(NORMAL)
+  source          String?
+  dueAt           DateTime?      @db.Timestamptz(6)
+  firstResponseAt DateTime?      @db.Timestamptz(6)
+  resolvedAt      DateTime?      @db.Timestamptz(6)
+  closedAt        DateTime?      @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdBy User @relation("TicketCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  assignedTo User? @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
-  comments TicketComment[]
-  documents CustomerDocument[]
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch?            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer     Customer?          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy    User               @relation("TicketCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedTo   User?              @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  comments     TicketComment[]
+  documents    CustomerDocument[]
 
   @@unique([organizationId, reference])
   @@index([organizationId, branchId, status, priority])
   @@index([organizationId, assignedToId, status, dueAt])
   @@index([organizationId, customerId, createdAt])
-
   @@schema("crm")
 }
 
 model TicketComment {
-  id        String @id @default(uuid()) @db.Uuid
-  ticketId  String @db.Uuid
-  authorId  String @db.Uuid
-  body      String
-  isInternal Boolean @default(false)
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
-  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
-  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
-  @@index([ticketId, createdAt])
+  id         String        @id @default(uuid()) @db.Uuid
+  ticketId   String        @db.Uuid
+  authorId   String        @db.Uuid
+  body       String
+  isInternal Boolean       @default(false)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(6)
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  author     User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
 
+  @@index([ticketId, createdAt])
   @@schema("crm")
 }
 
 model CustomerDocument {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  customerId     String? @db.Uuid
-  leadId         String? @db.Uuid
-  ticketId       String? @db.Uuid
-  uploadedById   String @db.Uuid
-  category       String
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @db.Uuid
+  customerId       String?        @db.Uuid
+  leadId           String?        @db.Uuid
+  ticketId         String?        @db.Uuid
+  uploadedById     String         @db.Uuid
+  category         String
   originalFilename String
-  storageKey     String
-  mimeType       String
-  sizeBytes      BigInt
-  checksumSha256 String
-  status         DocumentStatus @default(PENDING_VERIFICATION)
-  verifiedById   String? @db.Uuid
-  verifiedAt     DateTime? @db.Timestamptz(6)
-  expiresAt      DateTime? @db.Date
-  version        Int @default(1)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  storageKey       String
+  mimeType         String
+  sizeBytes        BigInt
+  checksumSha256   String
+  status           DocumentStatus @default(PENDING_VERIFICATION)
+  verifiedById     String?        @db.Uuid
+  verifiedAt       DateTime?      @db.Timestamptz(6)
+  expiresAt        DateTime?      @db.Date
+  version          Int            @default(1)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  ticket SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
-  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer     Customer?      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead         Lead?          @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  ticket       SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  uploadedBy   User           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
+  @@unique([organizationId, storageKey])
   @@index([organizationId, customerId, category])
   @@index([organizationId, status, expiresAt])
-  @@unique([organizationId, storageKey])
-
   @@schema("crm")
 }
 
 model LmsCustomerLink {
-  id                String @id @default(uuid()) @db.Uuid
-  organizationId    String @db.Uuid
-  customerId        String @unique @db.Uuid
+  id                 String        @id @default(uuid()) @db.Uuid
+  organizationId     String        @db.Uuid
+  customerId         String        @unique @db.Uuid
   externalCustomerId String
-  sourceSystem      String @default("LMS")
-  syncStatus        LmsSyncStatus @default(PENDING)
-  lastSyncedAt      DateTime? @db.Timestamptz(6)
-  lastError         String?
-  createdAt         DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt         DateTime @updatedAt @db.Timestamptz(6)
+  sourceSystem       String        @default("LMS")
+  syncStatus         LmsSyncStatus @default(PENDING)
+  lastSyncedAt       DateTime?     @db.Timestamptz(6)
+  lastError          String?
+  createdAt          DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
   @@unique([organizationId, sourceSystem, externalCustomerId])
   @@index([organizationId, syncStatus, lastSyncedAt])
-
   @@schema("crm")
 }
 
 model LmsLoanSnapshot {
-  id                String @id @default(uuid()) @db.Uuid
-  organizationId    String @db.Uuid
-  customerId        String @db.Uuid
-  externalLoanId    String
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @db.Uuid
+  customerId         String    @db.Uuid
+  externalLoanId     String
   externalCustomerId String
-  productName       String?
-  loanStatus        String
-  principalAmount   Decimal? @db.Decimal(19, 4)
-  outstandingBalance Decimal? @db.Decimal(19, 4)
-  currency          String? @db.Char(3)
-  nextDueAt         DateTime? @db.Date
-  nextDueAmount     Decimal? @db.Decimal(19, 4)
-  overdueAmount     Decimal? @db.Decimal(19, 4)
-  sourceUpdatedAt   DateTime? @db.Timestamptz(6)
-  syncedAt          DateTime @default(now()) @db.Timestamptz(6)
+  productName        String?
+  loanStatus         String
+  principalAmount    Decimal?  @db.Decimal(19, 4)
+  outstandingBalance Decimal?  @db.Decimal(19, 4)
+  currency           String?   @db.Char(3)
+  nextDueAt          DateTime? @db.Date
+  nextDueAmount      Decimal?  @db.Decimal(19, 4)
+  overdueAmount      Decimal?  @db.Decimal(19, 4)
+  sourceUpdatedAt    DateTime? @db.Timestamptz(6)
+  syncedAt           DateTime  @default(now()) @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
   @@unique([organizationId, externalLoanId])
   @@index([organizationId, customerId, loanStatus])
   @@index([organizationId, syncedAt])
-
   @@schema("crm")
 }
 
 model IntegrationEvent {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  sourceSystem   String
-  direction      IntegrationDirection
-  eventType      String
-  idempotencyKey String
+  id              String                 @id @default(uuid()) @db.Uuid
+  organizationId  String                 @db.Uuid
+  sourceSystem    String
+  direction       IntegrationDirection
+  eventType       String
+  idempotencyKey  String
   externalEventId String?
-  status         IntegrationEventStatus @default(RECEIVED)
-  payload        Json
-  attempts       Int @default(0)
-  receivedAt     DateTime @default(now()) @db.Timestamptz(6)
-  processedAt    DateTime? @db.Timestamptz(6)
-  nextAttemptAt  DateTime? @db.Timestamptz(6)
-  lastError      String?
+  status          IntegrationEventStatus @default(RECEIVED)
+  payload         Json
+  attempts        Int                    @default(0)
+  receivedAt      DateTime               @default(now()) @db.Timestamptz(6)
+  processedAt     DateTime?              @db.Timestamptz(6)
+  nextAttemptAt   DateTime?              @db.Timestamptz(6)
+  lastError       String?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
   @@unique([organizationId, sourceSystem, idempotencyKey])
   @@index([organizationId, status, nextAttemptAt])
   @@index([organizationId, receivedAt])
-
   @@schema("crm")
 }
 
 model Notification {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  userId         String @db.Uuid
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  userId         String              @db.Uuid
   channel        NotificationChannel @default(IN_APP)
   title          String
   body           String
   actionUrl      String?
-  readAt         DateTime? @db.Timestamptz(6)
-  sentAt         DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-  @@index([organizationId, userId, readAt, createdAt])
+  readAt         DateTime?           @db.Timestamptz(6)
+  sentAt         DateTime?           @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  @@index([organizationId, userId, readAt, createdAt])
   @@schema("core")
 }
 
 model WorkflowDefinition {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  createdById    String @db.Uuid
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  createdById    String              @db.Uuid
   name           String
   description    String?
   triggerEvent   String
   conditions     Json
   actions        Json
-  status         WorkflowStatus @default(DRAFT)
-  version        Int @default(1)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  executions WorkflowExecution[]
+  status         WorkflowStatus      @default(DRAFT)
+  version        Int                 @default(1)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(6)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy      User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  executions     WorkflowExecution[]
+
   @@unique([organizationId, name, version])
   @@index([organizationId, status, triggerEvent])
-
   @@schema("crm")
 }
 
 model WorkflowExecution {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  workflowId     String @db.Uuid
-  initiatedById  String? @db.Uuid
-  status         WorkflowRunStatus @default(PENDING)
+  id               String             @id @default(uuid()) @db.Uuid
+  organizationId   String             @db.Uuid
+  workflowId       String             @db.Uuid
+  initiatedById    String?            @db.Uuid
+  status           WorkflowRunStatus  @default(PENDING)
   triggerReference String?
-  input          Json?
-  output         Json?
-  error          String?
-  startedAt      DateTime? @db.Timestamptz(6)
-  finishedAt     DateTime? @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  workflow WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Restrict)
-  initiatedBy User? @relation(fields: [initiatedById], references: [id], onDelete: Restrict)
+  input            Json?
+  output           Json?
+  error            String?
+  startedAt        DateTime?          @db.Timestamptz(6)
+  finishedAt       DateTime?          @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @db.Timestamptz(6)
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  workflow         WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  initiatedBy      User?              @relation(fields: [initiatedById], references: [id], onDelete: Restrict)
+
   @@index([organizationId, status, createdAt])
   @@index([workflowId, createdAt])
-
   @@schema("crm")
 }
 
 model AuditEvent {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  actorUserId    String? @db.Uuid
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  actorUserId    String?       @db.Uuid
   action         String
   entityType     String
   entityId       String?
@@ -1214,28 +1240,78 @@ model AuditEvent {
   before         Json?
   after          Json?
   metadata       Json?
-  occurredAt     DateTime @default(now()) @db.Timestamptz(6)
+  occurredAt     DateTime      @default(now()) @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  actor        User?        @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
   @@index([organizationId, occurredAt])
   @@index([organizationId, actorUserId, occurredAt])
   @@index([organizationId, entityType, entityId])
   @@index([organizationId, action, occurredAt])
-
   @@schema("core")
 }
 
 model SystemSetting {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
   key            String
   value          Json
   description    String?
-  isSecret       Boolean @default(false)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  @@unique([organizationId, key])
+  isSecret       Boolean      @default(false)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
+  @@unique([organizationId, key])
+  @@schema("core")
+}
+
+/// Products and services the institution offers (loan products, savings, insurance).
+/// Shown as dropdowns in the lead journey and on opportunities.
+model Service {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  category       ServiceCategory
+  code           String
+  name           String
+  description    String?
+  currency       String?         @db.Char(3)
+  minAmount      Decimal?        @db.Decimal(19, 4)
+  maxAmount      Decimal?        @db.Decimal(19, 4)
+  minTermMonths  Int?
+  maxTermMonths  Int?
+  sortOrder      Int             @default(0)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
+
+  organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  leads         Lead[]
+  opportunities Opportunity[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive, category])
+  @@schema("crm")
+}
+
+/// Admin-managed dropdown values, grouped by listKey
+/// (LOSS_REASON, DISQUALIFY_REASON, CONTACT_RELATIONSHIP, ADDRESS_TYPE, LOAN_PURPOSE).
+model LookupValue {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  listKey        String
+  code           String
+  label          String
+  sortOrder      Int      @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  leadsAsLoanPurpose Lead[]       @relation("LeadLoanPurpose")
+
+  @@unique([organizationId, listKey, code])
+  @@index([organizationId, listKey, isActive, sortOrder])
   @@schema("core")
 }

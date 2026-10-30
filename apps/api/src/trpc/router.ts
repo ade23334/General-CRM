@@ -1,11 +1,27 @@
 import { router } from "./trpc.js";
+import { auditRouter } from "../modules/audit/audit.router.js";
 import { authRouter } from "../modules/auth/auth.router.js";
+import { branchesRouter } from "../modules/branches/branches.router.js";
+import { customersRouter } from "../modules/customers/customers.router.js";
+import { leadsRouter } from "../modules/leads/leads.router.js";
+import { lmsRouter } from "../modules/lms-integration/lms.router.js";
+import { opportunitiesRouter } from "../modules/opportunities/opportunities.router.js";
+import { settingsRouter } from "../modules/settings/settings.router.js";
 import { systemRouter } from "../modules/system/system.router.js";
+import { usersRouter } from "../modules/users/users.router.js";
 
 // Each CRM module adds its router here, e.g. leads: leadsRouter.
 export const appRouter = router({
+  audit: auditRouter,
   auth: authRouter,
+  branches: branchesRouter,
+  customers: customersRouter,
+  leads: leadsRouter,
+  lms: lmsRouter,
+  opportunities: opportunitiesRouter,
+  settings: settingsRouter,
   system: systemRouter,
+  users: usersRouter,
 });
 
 export type AppRouter = typeof appRouter;

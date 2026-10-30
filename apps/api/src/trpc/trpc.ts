@@ -8,9 +8,11 @@ const t = initTRPC.context<Context>().create({
   // Never leak internal error messages or stack traces to clients.
   errorFormatter({ shape, error, ctx }) {
     const internal = error.code === "INTERNAL_SERVER_ERROR";
+    // Validation failures carry the raw Zod issue list as the message; show the first issue instead.
+    const zodMessage = error.cause instanceof ZodError ? error.cause.issues[0]?.message : undefined;
     return {
       ...shape,
-      message: internal ? "Unexpected error" : shape.message,
+      message: internal ? "Unexpected error" : (zodMessage ?? shape.message),
       data: {
         code: shape.data.code,
         httpStatus: shape.data.httpStatus,
@@ -33,6 +35,8 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 /** Requires a specific permission on top of authentication. */
 export const permissionProcedure = (permission: string) =>
   protectedProcedure.use(({ ctx, next }) => {
-    if (!ctx.user.permissions.includes(permission)) throw new TRPCError({ code: "FORBIDDEN" });
+    if (!ctx.user.permissions.includes(permission)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to do that." });
+    }
     return next();
   });

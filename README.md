@@ -112,6 +112,11 @@ packages/contracts/src/           # the module's Zod input/output schemas
 - Staff sign-in: Argon2id passwords, server-side sessions, login rate limiting, CSRF origin check, audit events for login/logout.
 - Permission-checked tRPC procedures (`protectedProcedure`, `permissionProcedure`).
 - Branded login page, application shell (header, collapsible sidebar) and admin dashboard design. The dashboard uses mock data from `apps/web/src/features/dashboard/mock-data.ts`.
+- Shared foundations: audit helper, branch scoping, reference numbers, phone/email normalisation, permission catalogue (`packages/contracts/src/permissions.ts`), shared UI kit (`apps/web/src/components/ui`), permission-filtered sidebar.
+- Frank's modules, first version: Leads, Customers (with encrypted identity numbers), Opportunities (board and list), Users & roles, Branches & departments, Settings (institution, lead sources, pipeline stages, tags), Audit log viewer with append-only enforcement in PostgreSQL, and LMS integration (signed webhook, read-only loan snapshots, event retry).
+- `opportunities.pipelineSummary` is ready for wiring the dashboard's pipeline card to real data.
+- Lead journey in five fixed phases (Capture → First contact → Needs assessment → Qualification → Conversion). Each phase has its own section and an admin-editable checklist; the server blocks moving on until required fields and checklist items are done, and amounts/terms must fall within the chosen service's limits. Conversion creates the customer and, optionally, an opportunity.
+- Settings: services catalogue (loans, savings, insurance with amount/term limits), admin-managed dropdown lists (loss and disqualification reasons, contact relationships, address types, loan purposes), lead journey checklist editor, lead sources, pipeline stages, tags and institution profile.
 
 ### Module ownership
 
@@ -260,3 +265,11 @@ For production, deploy reviewed migrations with `prisma migrate deploy`; never r
 ---
 
 **Project rule:** Real customer data must not be used in development, screenshots, test fixtures or AI coding tools. Use synthetic records until the institution has approved a secure, documented test-data process.
+
+
+
+
+Add-ons
+1. Vehicle Finance
+2. SMEs
+3. 

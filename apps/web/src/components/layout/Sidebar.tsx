@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/hooks";
 import { navGroups } from "./nav";
 
 interface SidebarProps {
@@ -11,6 +12,11 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobile }: SidebarProps) {
+  const can = useCan();
+  const groups = navGroups
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) }))
+    .filter((g) => g.items.length > 0);
+
   return (
     <>
       {mobileOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onCloseMobile} aria-hidden />}
@@ -45,7 +51,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          {navGroups.map((group) => (
+          {groups.map((group) => (
             <div key={group.label} className="mb-5">
               <p
                 className={cn(

@@ -97,7 +97,7 @@ export default function GroupsTab() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-muted">Groups bundle permissions; a user can be in several. Everyone also gets their employee type's permissions.</p>
+        <p className="text-sm text-ink-muted">Groups bundle permissions; a user can be in several. Everyone also gets their role's permissions.</p>
         {canManage && (
           <Button onClick={() => setEditing("new")}>
             <Plus className="size-4" /> New group

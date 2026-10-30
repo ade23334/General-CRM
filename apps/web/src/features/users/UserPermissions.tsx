@@ -43,7 +43,7 @@ function AddExceptionModal({ userId, name, onClose }: { userId: string; name: st
       open
       onClose={onClose}
       title={`Add an exception for ${name}`}
-      description="Exceptions apply to this person only, on top of their employee type and groups."
+      description="Exceptions apply to this person only, on top of their role and groups."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -162,7 +162,7 @@ export default function UserPermissions({ userId, name, isSelf }: { userId: stri
         ) : effective.isError ? (
           <ErrorNotice error={effective.error} className="m-5" />
         ) : visible.length === 0 ? (
-          <EmptyState title="No permissions" description="Give them an employee type or add them to a group." />
+          <EmptyState title="No permissions" description="Give them a role or add them to a group." />
         ) : (
           <div className="divide-y divide-line">
             {[...byArea.entries()].map(([area, perms]) => (
@@ -214,7 +214,7 @@ export default function UserPermissions({ userId, name, isSelf }: { userId: stri
         ) : overrides.isError ? (
           <ErrorNotice error={overrides.error} className="m-5" />
         ) : overrides.data.length === 0 ? (
-          <EmptyState title="No exceptions" description="This person's permissions come only from their employee type and groups." />
+          <EmptyState title="No exceptions" description="This person's permissions come only from their role and groups." />
         ) : (
           <ul className="divide-y divide-line">
             {overrides.data.map((o) => (
@@ -252,7 +252,7 @@ export default function UserPermissions({ userId, name, isSelf }: { userId: stri
       <ConfirmModal
         open={removing !== null}
         title="Remove this exception?"
-        description={`${name} goes back to whatever their employee type and groups give them for “${removing?.description}”.`}
+        description={`${name} goes back to whatever their role and groups give them for “${removing?.description}”.`}
         confirmLabel="Remove exception"
         danger
         loading={remove.isPending}

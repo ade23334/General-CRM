@@ -108,7 +108,7 @@ export default function PermissionsTab() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-muted">
-        A user's permissions are their <strong className="font-medium text-ink">employee type</strong> plus every{" "}
+        A user's permissions are their <strong className="font-medium text-ink">role</strong> plus every{" "}
         <strong className="font-medium text-ink">group</strong> they're in, plus individual exceptions set on their user page. An individual
         denial always wins. {canManage ? "Tick a box to give a permission; changes save immediately and apply on the user's next action." : ""}
       </p>
@@ -134,7 +134,7 @@ export default function PermissionsTab() {
                     )}
                   >
                     <span className={cn("block text-[10px] font-semibold uppercase tracking-wide", c.holderType === "GROUP" ? "text-ink-muted" : "text-link")}>
-                      {c.holderType === "GROUP" ? "Group" : "Type"}
+                      {c.holderType === "GROUP" ? "Group" : "Role"}
                       {c.inactive ? " · inactive" : ""}
                     </span>
                     <span className="mt-0.5 block text-[13px] font-medium leading-tight text-ink">{c.name}</span>

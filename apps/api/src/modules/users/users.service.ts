@@ -32,7 +32,7 @@ export async function activeEmployeeType(db: Prisma.TransactionClient, organizat
     where: { id, organizationId, isActive: true },
     include: { permissions: { include: { permission: { select: { code: true } } } } },
   });
-  if (!type) throw new TRPCError({ code: "NOT_FOUND", message: "Employee type not found or inactive." });
+  if (!type) throw new TRPCError({ code: "NOT_FOUND", message: "Role not found or inactive." });
   return type;
 }
 

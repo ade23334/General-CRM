@@ -191,7 +191,7 @@ export const usersRouter = router({
       const changeType = !!input.employeeTypeId && input.employeeTypeId !== before.employeeTypeId;
       if (changeType) {
         if (!canManageRoles(ctx.user)) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to change employee types." });
+          throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to change roles." });
         }
         await activeEmployeeType(ctx.prisma, orgId, input.employeeTypeId!);
       }

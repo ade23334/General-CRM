@@ -21,7 +21,7 @@ export function PermissionSourceChips({ sources }: { sources: PermissionSourceVi
           case "EMPLOYEE_TYPE":
             return (
               <Badge key={i} tone="blue">
-                Type: {s.name}
+                Role: {s.name}
               </Badge>
             );
           case "GROUP":

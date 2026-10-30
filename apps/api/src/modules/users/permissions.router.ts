@@ -98,7 +98,7 @@ const employeeTypesRouter = router({
         return type;
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `An employee type with code ${input.code} already exists.` });
+      if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `A role with code ${input.code} already exists.` });
       throw err;
     }
   }),
@@ -109,7 +109,7 @@ const employeeTypesRouter = router({
         where: { id: input.id, ...orgScope(ctx.user) },
         include: { permissions: { include: { permission: { select: { code: true } } } } },
       }),
-      "Employee type",
+      "Role",
     );
     try {
       return await ctx.prisma.$transaction(async (tx) => {
@@ -139,19 +139,19 @@ const employeeTypesRouter = router({
         return type;
       });
     } catch (err) {
-      if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `An employee type with code ${input.code} already exists.` });
+      if (isUniqueViolation(err)) throw new TRPCError({ code: "CONFLICT", message: `A role with code ${input.code} already exists.` });
       throw err;
     }
   }),
 
   setActive: manage.input(employeeTypeSetActiveSchema).mutation(async ({ ctx, input }) => {
-    const type = found(await ctx.prisma.employeeType.findFirst({ where: { id: input.id, ...orgScope(ctx.user) } }), "Employee type");
+    const type = found(await ctx.prisma.employeeType.findFirst({ where: { id: input.id, ...orgScope(ctx.user) } }), "Role");
     if (!input.isActive) {
       const activeUsers = await ctx.prisma.user.count({ where: { employeeTypeId: type.id, status: "ACTIVE", deletedAt: null } });
       if (activeUsers > 0) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: `${activeUsers} active user${activeUsers === 1 ? " still has" : "s still have"} this employee type. Move them to another type first.`,
+          message: `${activeUsers} active user${activeUsers === 1 ? " still has" : "s still have"} this role. Move them to another role first.`,
         });
       }
     }
@@ -208,7 +208,7 @@ const permissionsRouter = router({
     const holder =
       input.holderType === "GROUP"
         ? found(await ctx.prisma.role.findFirst({ where: { id: input.holderId, organizationId: orgId } }), "Group")
-        : found(await ctx.prisma.employeeType.findFirst({ where: { id: input.holderId, organizationId: orgId } }), "Employee type");
+        : found(await ctx.prisma.employeeType.findFirst({ where: { id: input.holderId, organizationId: orgId } }), "Role");
 
     await ctx.prisma.$transaction(async (tx) => {
       const [permission] = await permissionRows(tx, [input.code as PermissionCode]);

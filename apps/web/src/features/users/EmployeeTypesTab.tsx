@@ -45,15 +45,15 @@ function TypeModal({ type, onClose }: { type: TypeRow | "new"; onClose: () => vo
       open
       onClose={onClose}
       size="lg"
-      title={editing ? `Edit ${editing.name}` : "New employee type"}
-      description="Everyone with this employee type gets these permissions, on top of any groups they're in."
+      title={editing ? `Edit ${editing.name}` : "New role"}
+      description="Everyone with this role gets these permissions, on top of any groups they're in."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button loading={mutation.isPending} onClick={submit}>
-            {editing ? "Save employee type" : "Create employee type"}
+            {editing ? "Save role" : "Create role"}
           </Button>
         </>
       }
@@ -114,10 +114,10 @@ export default function EmployeeTypesTab() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-muted">Every user has one employee type. It sets their default permissions.</p>
+        <p className="text-sm text-ink-muted">Every user has one role, such as Loan officer or Branch manager. It sets their default permissions.</p>
         {canManage && (
           <Button onClick={() => setEditing("new")}>
-            <Plus className="size-4" /> New employee type
+            <Plus className="size-4" /> New role
           </Button>
         )}
       </div>
@@ -127,7 +127,7 @@ export default function EmployeeTypesTab() {
         <ErrorNotice error={types.error} />
       ) : types.data.length === 0 ? (
         <Panel>
-          <EmptyState icon={<BriefcaseBusiness className="size-8" />} title="No employee types yet" description="Create types such as Loan officer or Branch manager." />
+          <EmptyState icon={<BriefcaseBusiness className="size-8" />} title="No roles yet" description="Create roles such as Loan officer or Branch manager." />
         </Panel>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">

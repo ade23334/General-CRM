@@ -10,8 +10,8 @@ import UsersList from "./UsersList";
 
 const TABS = [
   { to: "/users", label: "Users", end: true },
+  { to: "/users/roles", label: "Roles" },
   { to: "/users/groups", label: "Groups" },
-  { to: "/users/employee-types", label: "Employee types" },
   { to: "/users/permissions", label: "Permissions" },
 ];
 
@@ -30,8 +30,8 @@ export default function UsersModule() {
         <Route index element={tab(<UsersList />)} />
         <Route path="groups" element={tab(<GroupsTab />)} />
         {/* Old link: the Roles tab is now called Groups. */}
-        <Route path="roles" element={<Navigate to="/users/groups" replace />} />
-        <Route path="employee-types" element={tab(<EmployeeTypesTab />)} />
+        <Route path="roles" element={tab(<EmployeeTypesTab />)} />
+        <Route path="employee-types" element={<Navigate to="/users/roles" replace />} />
         <Route path="permissions" element={tab(<PermissionsTab />)} />
         <Route path=":id" element={<UserDetail />} />
       </Routes>

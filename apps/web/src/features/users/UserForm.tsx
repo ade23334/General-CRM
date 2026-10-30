@@ -75,7 +75,7 @@ export function UserFormFields({
         </Field>
       )}
       <Field
-        label="Employee type"
+        label="Role"
         htmlFor="u-type"
         required
         error={errors.employeeTypeId}
@@ -83,7 +83,7 @@ export function UserFormFields({
         className="sm:col-span-2"
       >
         <Select id="u-type" value={value.employeeTypeId} disabled={mode === "edit" && !canAssignRoles} onChange={set("employeeTypeId")}>
-          <option value="">Choose an employee type</option>
+          <option value="">Choose a role</option>
           {types.data
             ?.filter((t) => t.isActive || t.id === value.employeeTypeId)
             .map((t) => (

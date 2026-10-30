@@ -154,7 +154,7 @@ export default function UserDetail() {
               { label: "Home branch", value: u.branch?.name },
               { label: "Department", value: u.department?.name },
               {
-                label: "Employee type",
+                label: "Role",
                 value: u.employeeType ? (
                   <span className="flex flex-wrap items-center gap-1">
                     <Badge tone="blue">{u.employeeType.name}</Badge>

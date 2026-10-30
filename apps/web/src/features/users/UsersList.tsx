@@ -169,7 +169,7 @@ export default function UsersList() {
           />
         ) : (
           <>
-            <Table head={["User", "Branch", "Employee type & groups", "Status", "Last sign-in"]}>
+            <Table head={["User", "Branch", "Role & groups", "Status", "Last sign-in"]}>
               {users.data.items.map((u) => {
                 const name = `${u.firstName} ${u.lastName}`;
                 return (
@@ -194,7 +194,7 @@ export default function UsersList() {
                     <td className="text-ink-muted">{u.branch?.name ?? "—"}</td>
                     <td>
                       <div className="flex flex-wrap gap-1">
-                        {u.employeeType ? <Badge tone="blue">{u.employeeType.name}</Badge> : <Badge tone="amber">No employee type</Badge>}
+                        {u.employeeType ? <Badge tone="blue">{u.employeeType.name}</Badge> : <Badge tone="amber">No role</Badge>}
                         {u.roles.map((r) => (
                           <Badge key={r.id} tone="neutral">
                             {r.name}

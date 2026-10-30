@@ -154,7 +154,7 @@ const LOOKUPS: Record<string, string[]> = {
   LOAN_PURPOSE: ["Working capital", "Stock purchase", "Asset purchase", "Agricultural inputs", "School fees", "Home improvement", "Medical expenses", "Debt consolidation"],
 };
 
-// Default employee types and their starting permissions. Admins adjust these in Users & roles → Permissions.
+// Default roles (EmployeeType model) and their starting permissions. Admins adjust these in Users & roles → Permissions.
 const EMPLOYEE_TYPES: { code: string; name: string; description: string; permissions: readonly string[] | "ALL" }[] = [
   { code: "HQ_ADMIN", name: "Head office administrator", description: "Runs the CRM: users, settings and integrations.", permissions: "ALL" },
   {
@@ -183,6 +183,24 @@ const EMPLOYEE_TYPES: { code: string; name: string; description: string; permiss
   },
 ];
 
+// MFZ branch network (public branch list).
+const MFZ_BRANCHES = [
+  { code: "ARCADES", name: "Arcades", address: "Arcades Mall Unit No 31A, along Great East Road, Lusaka", phone: "0967389032" },
+  { code: "WOODGATE", name: "Woodgate", address: "Woodgate House, Lusaka", phone: "0970404268" },
+  { code: "CENTRAL_PARK", name: "Central Park", address: "Central Park, Cairo Road Northend, Lusaka", phone: "0760783878" },
+  { code: "CHIPATA", name: "Chipata", address: "Parenyatwa Road, Chipata", phone: "0978753731" },
+  { code: "NDOLA", name: "Ndola", address: "Rekays Mall Shop No. 1, Building 3, Ndola", phone: "0972340091" },
+  { code: "SOLWEZI", name: "Solwezi", address: "Plot 349 Independence Avenue, Solwezi", phone: "0963503232" },
+  { code: "CHOMA", name: "Choma", address: "Kings Centre Mall, Town Centre, Room 2, Choma", phone: "0771275745" },
+  { code: "KASAMA", name: "Kasama", address: "Plot 4594 Chester Building, off Lwingu Road, Kasama", phone: "0958235550" },
+  { code: "KABWE", name: "Kabwe", address: "58B Independence Avenue, Town Centre, Kabwe", phone: "0965141613" },
+  { code: "KITWE", name: "Kitwe", address: "Suite 13, Plot No 316, Lyness House, along Freedom Avenue, Kitwe", phone: "0767395048" },
+  { code: "MONGU", name: "Mongu", address: "Nasser Complex Shop No. M6 & M7, Lusaka Road, Mongu", phone: "0761381438" },
+  { code: "MANSA", name: "Mansa", address: "Society House, Mansa", phone: "0960183185" },
+  { code: "CHINGOLA", name: "Chingola", address: "Stezim Building Room No. 4, corner of Kabundi and Kitwe Road, Chingola", phone: "0775769465" },
+  { code: "CHINSALI", name: "Chinsali", address: "Shop No. 1, Chief Chewe Building, Lubwa, Chinsali", phone: "0972379412" },
+];
+
 const prisma = new PrismaClient();
 
 
@@ -204,6 +222,14 @@ async function main() {
     update: {},
     create: { organizationId: org.id, code: "HQ", name: "Head Office" },
   });
+  for (const b of MFZ_BRANCHES) {
+    // Created once only: later edits made in the Branches screen are kept.
+    await prisma.branch.upsert({
+      where: { organizationId_code: { organizationId: org.id, code: b.code } },
+      update: {},
+      create: { organizationId: org.id, timezone: "Africa/Lusaka", ...b },
+    });
+  }
 
   for (const code of PERMISSIONS) {
     const description = PERMISSION_DESCRIPTIONS[code];
@@ -238,7 +264,7 @@ async function main() {
   }
   const hqAdmin = await prisma.employeeType.findUniqueOrThrow({ where: { organizationId_code: { organizationId: org.id, code: "HQ_ADMIN" } } });
   const loanOfficer = await prisma.employeeType.findUniqueOrThrow({ where: { organizationId_code: { organizationId: org.id, code: "LOAN_OFFICER" } } });
-  // Give existing users an employee type: system admins become head office administrators, everyone else loan officers.
+  // Give existing users a role: system admins become head office administrators, everyone else loan officers.
   await prisma.user.updateMany({
     where: { organizationId: org.id, employeeTypeId: null, roles: { some: { role: { code: "SYSTEM_ADMIN" } } } },
     data: { employeeTypeId: hqAdmin.id },

@@ -2,8 +2,9 @@ import type { Prisma } from "@prisma/client";
 
 /**
  * Where a user's permissions come from:
- *   employee type defaults + every group (role) + individual GRANTs − individual DENYs.
- * DENY always wins. Expired overrides and inactive employee types are ignored.
+ *   role defaults (EmployeeType model) + every group (Role model) + individual GRANTs − individual DENYs.
+ * UI wording: "Role" = EmployeeType, "Group" = Role.
+ * DENY always wins. Expired overrides and inactive roles are ignored.
  * This is the only place effective permissions are computed; session resolution and the
  * users module both use it so what the UI shows matches what the API enforces.
  */

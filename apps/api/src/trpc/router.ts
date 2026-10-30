@@ -2,6 +2,7 @@ import { router } from "./trpc.js";
 import { auditRouter } from "../modules/audit/audit.router.js";
 import { authRouter } from "../modules/auth/auth.router.js";
 import { branchesRouter } from "../modules/branches/branches.router.js";
+import { dashboardRouter } from "../modules/dashboard/dashboard.router.js";
 import { customersRouter } from "../modules/customers/customers.router.js";
 import { leadsRouter } from "../modules/leads/leads.router.js";
 import { lmsRouter } from "../modules/lms-integration/lms.router.js";
@@ -16,6 +17,7 @@ export const appRouter = router({
   auth: authRouter,
   branches: branchesRouter,
   customers: customersRouter,
+  dashboard: dashboardRouter,
   leads: leadsRouter,
   lms: lmsRouter,
   opportunities: opportunitiesRouter,

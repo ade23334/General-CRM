@@ -26,7 +26,7 @@ const userFields = {
 
 export const userCreateSchema = z.object({
   email: emailSchema,
-  employeeTypeId: z.string().uuid("Choose an employee type"),
+  employeeTypeId: z.string().uuid("Choose a role"),
   ...userFields,
 });
 export type UserCreateInput = z.infer<typeof userCreateSchema>;

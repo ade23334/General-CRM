@@ -8,6 +8,8 @@ export type DashboardActivity = NonNullable<DashboardSummary["activity"]>;
 export type DashboardTasks = NonNullable<DashboardSummary["tasks"]>;
 export type DashboardTask = DashboardTasks["today"][number];
 export type DashboardCampaign = NonNullable<DashboardSummary["campaigns"]>[number];
+export type DashboardCreditReview = NonNullable<DashboardSummary["creditReview"]>;
+export type DashboardCustomerSupport = NonNullable<DashboardSummary["customerSupport"]>;
 
 export interface DateRange {
   key: string;

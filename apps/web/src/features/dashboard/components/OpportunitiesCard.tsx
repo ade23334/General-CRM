@@ -22,10 +22,12 @@ export default function OpportunitiesCard({
   data,
   currency,
   onPage,
+  isPersonal = false,
 }: {
   data: DashboardOpportunities;
   currency: string;
   onPage: (page: number) => void;
+  isPersonal?: boolean;
 }) {
   const { items, total, page, pageSize } = data.recent;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -35,8 +37,8 @@ export default function OpportunitiesCard({
     <Card className="flex flex-col overflow-hidden">
       <div className="p-6 sm:px-8">
         <CardHeader
-          title="Upcoming opportunities"
-          subtitle="Open deals, ordered by expected close date"
+          title={isPersonal ? "My upcoming opportunities" : "Upcoming opportunities"}
+          subtitle={isPersonal ? "Your open deals, ordered by expected close date" : "Open deals, ordered by expected close date"}
           action={<CardLink to="/opportunities?view=list">View all</CardLink>}
         />
       </div>

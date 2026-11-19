@@ -12,14 +12,14 @@ const series = [
 const PLOT_HEIGHT = 168;
 const weekday = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
 
-export default function ActivityCard({ data }: { data: DashboardActivity }) {
+export default function ActivityCard({ data, isPersonal = false }: { data: DashboardActivity; isPersonal?: boolean }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const totals = data.days.map((d) => d.calls + d.emails + d.meetings);
   const max = Math.max(1, ...totals);
 
   return (
     <Card className="flex flex-col p-6 sm:p-8">
-      <CardHeader title="Sales activity" subtitle="Team activity · Last 7 days" />
+      <CardHeader title={isPersonal ? "My activity" : "Sales activity"} subtitle={`${isPersonal ? "Your activity" : "Team activity"} · Last 7 days`} />
 
       <p className="mt-6 flex items-baseline gap-3">
         <span className="text-[2.5rem] font-bold leading-none tracking-tight text-ink">{data.total}</span>

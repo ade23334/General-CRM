@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Banknote, Briefcase, CalendarDays, Check, ChevronDown, Columns3, Download, Plus, Target, UserPlus, Users } from "lucide-react";
+import { AlertCircle, Banknote, Briefcase, CalendarDays, Check, ChevronDown, ClipboardCheck, Columns3, Download, FileSearch, LifeBuoy, Plus, Target, UserPlus, UserCheck, Users } from "lucide-react";
 import { ErrorNotice, Select } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { useCan, useMe } from "@/lib/hooks";
@@ -13,6 +13,8 @@ import CampaignsCard from "./components/CampaignsCard";
 import KpiCard from "./components/KpiCard";
 import OpportunitiesCard from "./components/OpportunitiesCard";
 import PipelineCard from "./components/PipelineCard";
+import CreditReviewCard from "./components/CreditReviewCard";
+import SupportQueueCard from "./components/SupportQueueCard";
 import { dateRanges, rangeLabel, type DashboardSummary, type DateRange } from "./types";
 
 function greeting(hour: number) {
@@ -71,6 +73,23 @@ function exportCsv(summary: DashboardSummary, range: DateRange, branchName: stri
     const l = summary.leads;
     rows.push(["New leads", l.newLeads.count], ["Conversion rate (%)", l.conversionRate.value], []);
   }
+  if (summary.creditReview) {
+    rows.push(
+      ["Cases in qualification", summary.creditReview.inQualification],
+      ["Qualified prospects", summary.creditReview.qualified],
+      ["Documents pending verification", summary.creditReview.pendingDocuments],
+      [],
+    );
+  }
+  if (summary.customerSupport) {
+    rows.push(
+      ["Open support tickets", summary.customerSupport.open],
+      ["Overdue tickets", summary.customerSupport.overdue],
+      ["Unassigned tickets", summary.customerSupport.unassigned],
+      ["High-priority tickets", summary.customerSupport.urgent],
+      [],
+    );
+  }
   const csv = rows.map((r) => r.map((c) => (c == null ? "" : /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(",")).join("\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -90,8 +109,13 @@ export default function DashboardPage() {
   const [opportunitiesPage, setOpportunitiesPage] = useState(1);
   const range = ranges.find((r) => r.key === rangeKey) ?? ranges[0]!;
   const allBranches = can("data.all_branches");
+  const isBranchManager = me?.employeeTypeCode === "BRANCH_MANAGER";
+  const isLoanOfficer = me?.employeeTypeCode === "LOAN_OFFICER";
+  const isCreditAnalyst = me?.employeeTypeCode === "CREDIT_ANALYST";
+  const isCustomerService = me?.employeeTypeCode === "CUSTOMER_SERVICE";
+  const canChooseBranch = allBranches || isBranchManager;
 
-  const branches = useQuery({ ...trpc.branches.options.queryOptions(), enabled: allBranches });
+  const branches = useQuery({ ...trpc.branches.options.queryOptions(), enabled: canChooseBranch });
   const summary = useQuery({
     ...trpc.dashboard.summary.queryOptions({ from: range.from, to: range.to, branchId: branchId || undefined, opportunitiesPage }),
     placeholderData: keepPreviousData,
@@ -100,7 +124,17 @@ export default function DashboardPage() {
   const data = summary.data;
   const currency = data?.currency ?? "ZMW";
   const loading = summary.isPending;
-  const branchName = branchId ? (branches.data?.find((b) => b.id === branchId)?.name ?? "Branch") : allBranches ? "All branches" : "Your branches";
+  const branchName = branchId
+    ? (branches.data?.find((b) => b.id === branchId)?.name ?? "Branch")
+    : allBranches
+      ? "All branches"
+      : me?.primaryBranchName ?? "Your branches";
+
+  useEffect(() => {
+    if (!branchId && isBranchManager && me?.primaryBranchId) {
+      setBranchId(me.primaryBranchId);
+    }
+  }, [branchId, isBranchManager, me?.primaryBranchId]);
 
   const createOptions = [
     { show: can("leads.manage"), to: "/leads/new", label: "New lead", hint: "Start a lead journey", icon: UserPlus },
@@ -119,12 +153,21 @@ export default function DashboardPage() {
             <span className="rounded-md border border-ink/70 px-2.5 py-0.5 text-sm text-ink">{branchName}</span>
           </div>
           <p className="mt-2 text-[17px] text-ink-muted">
-            {greeting(new Date().getHours())}, {me?.firstName.trim()}. Here's where your business stands today.
+            {greeting(new Date().getHours())}, {me?.firstName.trim()}.{" "}
+            {isBranchManager
+              ? `Here's how ${branchName} is performing today.`
+              : isLoanOfficer
+                ? "Here's your pipeline, leads, and follow-ups for today."
+                : isCreditAnalyst
+                  ? "Review qualified prospects and keep application documents moving."
+                  : isCustomerService
+                    ? "Stay on top of customer queries, escalations, and follow-ups."
+                    : "Here's where your business stands today."}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-3">
-          {allBranches && (
+          {canChooseBranch && (
             <Select
               aria-label="Branch"
               value={branchId}
@@ -134,7 +177,7 @@ export default function DashboardPage() {
               }}
               className="h-11 w-auto min-w-44 shadow-sm"
             >
-              <option value="">All branches</option>
+              {allBranches && <option value="">All branches</option>}
               {branches.data?.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -217,10 +260,81 @@ export default function DashboardPage() {
 
       <ErrorNotice error={summary.error} className="mt-6" />
 
-      <div className="mt-8 grid gap-6 sm:grid-cols-2 2xl:grid-cols-4">
-        {(loading || data?.opportunities) && (
+      {data?.team && (
+        <div className="mt-6 grid gap-6 sm:grid-cols-3">
           <KpiCard
-            label="Won value"
+            label="Active team members"
+            value={String(data.team.activeStaff)}
+            icon={Users}
+            context="assigned to this branch"
+            loading={loading}
+          />
+          <KpiCard
+            label="Loan officers"
+            value={String(data.team.loanOfficers)}
+            icon={UserCheck}
+            context="active in this branch"
+            loading={loading}
+          />
+          <KpiCard
+            label="Overdue tasks"
+            value={String(data.team.overdueTasks)}
+            icon={AlertCircle}
+            context="need branch attention"
+            loading={loading}
+          />
+        </div>
+      )}
+
+      {data?.creditReview && (
+        <>
+          <div className="mt-6 grid gap-6 sm:grid-cols-3">
+            <KpiCard
+              label="Cases in qualification"
+              value={String(data.creditReview.inQualification)}
+              icon={ClipboardCheck}
+              context="active cases awaiting review"
+              loading={loading}
+            />
+            <KpiCard
+              label="Qualified prospects"
+              value={String(data.creditReview.qualified)}
+              icon={UserCheck}
+              context="ready for conversion"
+              loading={loading}
+            />
+            <KpiCard
+              label="Documents to verify"
+              value={String(data.creditReview.pendingDocuments)}
+              icon={FileSearch}
+              context="awaiting verification"
+              loading={loading}
+            />
+          </div>
+          <div className="mt-6">
+            <CreditReviewCard data={data.creditReview} />
+          </div>
+        </>
+      )}
+
+      {data?.customerSupport && (
+        <>
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 2xl:grid-cols-4">
+            <KpiCard label="Open queries" value={String(data.customerSupport.open)} icon={LifeBuoy} context="need customer service" loading={loading} />
+            <KpiCard label="Overdue" value={String(data.customerSupport.overdue)} icon={AlertCircle} context="past their due date" loading={loading} />
+            <KpiCard label="Unassigned" value={String(data.customerSupport.unassigned)} icon={Users} context="need an owner" loading={loading} />
+            <KpiCard label="High priority" value={String(data.customerSupport.urgent)} icon={FileSearch} context="high or critical priority" loading={loading} />
+          </div>
+          <div className="mt-6">
+            <SupportQueueCard data={data.customerSupport} />
+          </div>
+        </>
+      )}
+
+      <div className="mt-8 grid gap-6 sm:grid-cols-2 2xl:grid-cols-4">
+        {(loading || data?.opportunities) && !isCreditAnalyst && !isCustomerService && (
+          <KpiCard
+            label={isLoanOfficer ? "My won value" : "Won value"}
             value={formatMoney(data?.opportunities?.won.value ?? 0, currency)}
             icon={Banknote}
             change={data?.opportunities?.won.change}
@@ -228,18 +342,18 @@ export default function DashboardPage() {
             loading={loading}
           />
         )}
-        {(loading || data?.opportunities) && (
+        {(loading || data?.opportunities) && !isCreditAnalyst && !isCustomerService && (
           <KpiCard
-            label="Open pipeline"
+            label={isLoanOfficer ? "My open pipeline" : "Open pipeline"}
             value={formatMoney(data?.opportunities?.open.value ?? 0, currency)}
             icon={Columns3}
             context={`${data?.opportunities?.open.count ?? 0} active opportunit${data?.opportunities?.open.count === 1 ? "y" : "ies"}`}
             loading={loading}
           />
         )}
-        {(loading || data?.leads) && (
+        {(loading || data?.leads) && !isCreditAnalyst && !isCustomerService && (
           <KpiCard
-            label="New leads"
+            label={isLoanOfficer ? "My new leads" : "New leads"}
             value={String(data?.leads?.newLeads.count ?? 0)}
             icon={UserPlus}
             change={data?.leads?.newLeads.change}
@@ -247,9 +361,9 @@ export default function DashboardPage() {
             loading={loading}
           />
         )}
-        {(loading || data?.leads) && (
+        {(loading || data?.leads) && !isCreditAnalyst && !isCustomerService && (
           <KpiCard
-            label="Conversion rate"
+            label={isLoanOfficer ? "My conversion rate" : "Conversion rate"}
             value={data?.leads?.conversionRate.value != null ? `${data.leads.conversionRate.value}%` : "—"}
             icon={Target}
             change={data?.leads?.conversionRate.changePts}
@@ -263,11 +377,11 @@ export default function DashboardPage() {
       {data && (data.opportunities || data.activity || data.tasks) && (
         <>
           <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
-            {data.opportunities && <PipelineCard data={data.opportunities} currency={currency} />}
-            {data.activity && <ActivityCard data={data.activity} />}
+            {data.opportunities && <PipelineCard data={data.opportunities} currency={currency} isPersonal={isLoanOfficer} />}
+            {data.activity && <ActivityCard data={data.activity} isPersonal={isLoanOfficer} />}
           </div>
           <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
-            {data.opportunities && <OpportunitiesCard data={data.opportunities} currency={currency} onPage={setOpportunitiesPage} />}
+            {data.opportunities && <OpportunitiesCard data={data.opportunities} currency={currency} onPage={setOpportunitiesPage} isPersonal={isLoanOfficer} />}
             {data.tasks && <TasksCard data={data.tasks} />}
           </div>
         </>

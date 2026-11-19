@@ -29,18 +29,22 @@
   },
   "devDependencies": {
     "concurrently": "10.0.6",
-    "prisma": "6.19.3",
+    "prisma": "^6.19.3",
     "tsx": "4.20.6",
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@prisma/client": "6.19.3"
+    "@prisma/client": "^6.19.3",
+    "react-router-dom": "7.18.6",
+    "vite": "7.3.8",
+    "zod": "4.6.7"
   },
   "allowScripts": {
-    "prisma@6.19.3": true,
-    "@prisma/engines@6.19.3": true,
     "esbuild@0.25.12": true,
     "@prisma/client@6.19.3": true,
-    "@tailwindcss/oxide@4.1.16": true
+    "@tailwindcss/oxide@4.1.16": true,
+    "esbuild@0.28.2": true,
+    "prisma@6.19.3": true,
+    "@prisma/engines@6.19.3": true
   }
 }

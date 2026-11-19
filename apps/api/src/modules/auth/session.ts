@@ -62,6 +62,7 @@ export async function resolveSessionUser(req: Request): Promise<SessionUser | nu
       user: {
         include: {
           ...permissionSourcesInclude(),
+          branch: { select: { id: true, name: true } },
           branchAccess: { select: { branchId: true } },
         },
       },
@@ -85,6 +86,10 @@ export async function resolveSessionUser(req: Request): Promise<SessionUser | nu
     email: user.email,
     firstName: user.firstName,
     lastName: user.lastName,
+    employeeTypeCode: user.employeeType?.isActive ? user.employeeType.code : null,
+    employeeTypeName: user.employeeType?.isActive ? user.employeeType.name : null,
+    primaryBranchId: user.branch?.id ?? null,
+    primaryBranchName: user.branch?.name ?? null,
     branchIds: [...branchIds],
     permissions: grantedCodes(computeEffectivePermissions(user)),
   };

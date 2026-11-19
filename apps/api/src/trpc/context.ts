@@ -9,6 +9,10 @@ export interface SessionUser {
   email: string;
   firstName: string;
   lastName: string;
+  employeeTypeCode: string | null;
+  employeeTypeName: string | null;
+  primaryBranchId: string | null;
+  primaryBranchName: string | null;
   branchIds: string[];
   permissions: string[];
 }

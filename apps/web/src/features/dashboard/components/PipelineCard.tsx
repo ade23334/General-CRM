@@ -7,14 +7,14 @@ import { Card, CardHeader, CardLink } from "./Card";
 // Earlier stages light, later stages dark: the same navy ramp as the activity chart.
 const stageFill = ["bg-chart-5", "bg-chart-4", "bg-chart-3", "bg-chart-2", "bg-chart-1"];
 
-export default function PipelineCard({ data, currency }: { data: DashboardOpportunities; currency: string }) {
+export default function PipelineCard({ data, currency, isPersonal = false }: { data: DashboardOpportunities; currency: string; isPersonal?: boolean }) {
   const max = Math.max(1, ...data.pipeline.map((s) => Number(s.value)));
   const coverage = Number(data.open.weightedForecast) > 0 ? Number(data.open.value) / Number(data.open.weightedForecast) : null;
 
   return (
     <Card className="flex flex-col p-6 sm:p-8">
       <CardHeader
-        title="Sales pipeline"
+        title={isPersonal ? "My sales pipeline" : "Sales pipeline"}
         subtitle={`${formatMoney(data.open.value, currency)} across ${data.open.count} open opportunit${data.open.count === 1 ? "y" : "ies"}`}
         action={<CardLink to="/opportunities">View pipeline</CardLink>}
       />

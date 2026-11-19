@@ -48,11 +48,117 @@ export const dashboardRouter = router({
     const span = Math.max(to.getTime() - from.getTime(), DAY_MS);
     const prevFrom = new Date(from.getTime() - span);
     const now = new Date();
+    const isLoanOfficer = user.employeeTypeCode === "LOAN_OFFICER";
+    const isCreditAnalyst = user.employeeTypeCode === "CREDIT_ANALYST";
+    const isCustomerService = user.employeeTypeCode === "CUSTOMER_SERVICE";
+
+    // ---- Branch team ----
+    let team = null;
+    if (user.employeeTypeCode === "BRANCH_MANAGER") {
+      const teamScope = input.branchId
+        ? scope(user, input.branchId)
+        : branchScope(user);
+      const [activeStaff, loanOfficers, overdueTasks] = await Promise.all([
+        prisma.user.count({
+          where: { ...teamScope, status: "ACTIVE", deletedAt: null },
+        }),
+        prisma.user.count({
+          where: {
+            ...teamScope,
+            status: "ACTIVE",
+            deletedAt: null,
+            employeeType: { code: "LOAN_OFFICER", isActive: true },
+          },
+        }),
+        prisma.task.count({
+          where: {
+            ...teamScope,
+            status: { in: [...OPEN_TASK_STATUSES] },
+            dueAt: { lt: now },
+          },
+        }),
+      ]);
+      team = { activeStaff, loanOfficers, overdueTasks };
+    }
+
+    // ---- Credit review queue ----
+    let creditReview = null;
+    if (isCreditAnalyst && can("leads.read")) {
+      const reviewCases = {
+        ...where,
+        deletedAt: null,
+        journeyPhase: { in: ["QUALIFICATION", "CONVERSION"] as const },
+        status: { notIn: ["CONVERTED", "DISQUALIFIED", "LOST"] as const },
+      };
+      const branchAccess = branchScope(user);
+      const [inQualification, qualified, pendingDocuments, cases] = await Promise.all([
+        prisma.lead.count({ where: { ...where, deletedAt: null, journeyPhase: "QUALIFICATION", status: { notIn: ["CONVERTED", "DISQUALIFIED", "LOST"] } } }),
+        prisma.lead.count({ where: { ...where, deletedAt: null, status: "QUALIFIED" } }),
+        can("documents.read")
+          ? prisma.customerDocument.count({
+              where: {
+                organizationId: user.organizationId,
+                status: "PENDING_VERIFICATION",
+                OR: [{ lead: { is: { ...branchAccess, deletedAt: null } } }, { customer: { is: { ...branchAccess, deletedAt: null } } }],
+              },
+            })
+          : Promise.resolve(0),
+        prisma.lead.findMany({
+          where: reviewCases,
+          select: {
+            id: true,
+            reference: true,
+            firstName: true,
+            lastName: true,
+            businessName: true,
+            status: true,
+            journeyPhase: true,
+            updatedAt: true,
+            branch: { select: { name: true } },
+            service: { select: { name: true } },
+          },
+          orderBy: { updatedAt: "desc" },
+          take: 6,
+        }),
+      ]);
+      creditReview = { inQualification, qualified, pendingDocuments, cases };
+    }
+
+    // ---- Customer service queue ----
+    let customerSupport = null;
+    if (isCustomerService && can("support.read")) {
+      const openStatuses = ["OPEN", "ASSIGNED", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "ESCALATED", "REOPENED"] as const;
+      const activeTickets = { ...where, status: { in: [...openStatuses] } };
+      const [open, overdue, unassigned, urgent, queue] = await Promise.all([
+        prisma.supportTicket.count({ where: activeTickets }),
+        prisma.supportTicket.count({ where: { ...activeTickets, dueAt: { lt: now } } }),
+        prisma.supportTicket.count({ where: { ...activeTickets, assignedToId: null } }),
+        prisma.supportTicket.count({ where: { ...activeTickets, priority: { in: ["HIGH", "CRITICAL"] } } }),
+        prisma.supportTicket.findMany({
+          where: activeTickets,
+          select: {
+            id: true,
+            reference: true,
+            subject: true,
+            category: true,
+            status: true,
+            priority: true,
+            dueAt: true,
+            updatedAt: true,
+            customer: { select: { firstName: true, lastName: true, businessName: true } },
+            branch: { select: { name: true } },
+          },
+          orderBy: [{ priority: "desc" }, { dueAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
+          take: 6,
+        }),
+      ]);
+      customerSupport = { open, overdue, unassigned, urgent, queue };
+    }
 
     // ---- Opportunities ----
     let opportunities = null;
     if (can("opportunities.read")) {
-      const live = { ...where, deletedAt: null };
+      const live = { ...where, ...(isLoanOfficer ? { ownerId: user.id } : {}), deletedAt: null };
       const [stages, open, wonNow, wonPrev, recent, recentTotal, otherCurrencyOpen] = await Promise.all([
         getPipelineStages(prisma, user.organizationId),
         prisma.opportunity.findMany({
@@ -106,7 +212,7 @@ export const dashboardRouter = router({
     // ---- Leads ----
     let leads = null;
     if (can("leads.read")) {
-      const live = { ...where, deletedAt: null };
+      const live = { ...where, ...(isLoanOfficer ? { ownerId: user.id } : {}), deletedAt: null };
       const [newNow, newPrev, cohortNow, cohortPrev] = await Promise.all([
         prisma.lead.count({ where: { ...live, createdAt: { gte: from, lt: to } } }),
         prisma.lead.count({ where: { ...live, createdAt: { gte: prevFrom, lt: from } } }),
@@ -139,7 +245,14 @@ export const dashboardRouter = router({
 
       const [activityRows, myTasks] = await Promise.all([
         prisma.activity.findMany({
-          where: { AND: [activityScope(user), input.branchId ? { branchId: input.branchId } : {}, { occurredAt: { gte: activityFrom } }] },
+          where: {
+            AND: [
+              activityScope(user),
+              isLoanOfficer ? { OR: [{ createdById: user.id }, { assignedToId: user.id }] } : {},
+              input.branchId ? { branchId: input.branchId } : {},
+              { occurredAt: { gte: activityFrom } },
+            ],
+          },
           select: { type: true, occurredAt: true },
           take: 20_000,
         }),
@@ -223,6 +336,6 @@ export const dashboardRouter = router({
       });
     }
 
-    return { currency, timezone: org.timezone, generatedAt: now, opportunities, leads, activity, tasks, campaigns };
+    return { currency, timezone: org.timezone, generatedAt: now, team, creditReview, customerSupport, opportunities, leads, activity, tasks, campaigns };
   }),
 });

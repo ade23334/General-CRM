@@ -10,7 +10,7 @@ import {
 import { permissionProcedure, protectedProcedure, router } from "../../trpc/trpc.js";
 import { audit } from "../../lib/audit.js";
 import { isUniqueViolation } from "../../lib/records.js";
-import { found, orgScope } from "../../lib/scope.js";
+import { canSeeAllBranches, found, orgScope } from "../../lib/scope.js";
 
 const manage = permissionProcedure("branches.manage");
 
@@ -99,7 +99,11 @@ export const branchesRouter = router({
   /** Active branches for pickers. Every signed-in user may list them. */
   options: protectedProcedure.query(({ ctx }) =>
     ctx.prisma.branch.findMany({
-      where: { ...orgScope(ctx.user), status: "ACTIVE" },
+      where: {
+        ...orgScope(ctx.user),
+        status: "ACTIVE",
+        ...(canSeeAllBranches(ctx.user) ? {} : { id: { in: ctx.user.branchIds } }),
+      },
       select: { id: true, code: true, name: true },
       orderBy: { name: "asc" },
     }),

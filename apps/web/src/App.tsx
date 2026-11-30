@@ -16,6 +16,7 @@ import LeadsModule from "./features/leads";
 import LmsModule from "./features/lms";
 import OmnichannelModule from "./features/omnichannel";
 import OpportunitiesModule from "./features/opportunities";
+import ReportsModule from "./features/reports";
 import SettingsModule from "./features/settings";
 import TasksModule from "./features/tasks";
 import UsersModule from "./features/users";
@@ -30,6 +31,7 @@ const modules: Record<string, () => React.JSX.Element> = {
   "/omnichannel": OmnichannelModule,
   "/opportunities": OpportunitiesModule,
   "/tasks": TasksModule,
+  "/reports": ReportsModule,
   "/users": UsersModule,
   "/branches": BranchesModule,
   "/settings": SettingsModule,

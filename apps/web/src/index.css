@@ -60,3 +60,21 @@ body {
     background: transparent;
   }
 }
+
+/* Printing (reports' "Print / PDF"): landscape pages, and tables shrink to the paper instead of scrolling. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  table {
+    min-width: 0 !important;
+  }
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

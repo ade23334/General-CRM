@@ -29,16 +29,21 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-surface">
-      <Sidebar
-        collapsed={collapsed}
-        onToggleCollapsed={toggleCollapsed}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-      />
+    <div className="flex min-h-screen bg-surface print:block print:bg-white">
+      {/* Navigation is left off printed pages (reports print as clean documents). */}
+      <div className="contents print:hidden">
+        <Sidebar
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+          mobileOpen={mobileOpen}
+          onCloseMobile={() => setMobileOpen(false)}
+        />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header onOpenMobileNav={() => setMobileOpen(true)} />
-        <main className="flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="contents print:hidden">
+          <Header onOpenMobileNav={() => setMobileOpen(true)} />
+        </div>
+        <main className="flex-1 px-4 py-8 sm:px-6 lg:px-8 print:p-0">
           <Outlet />
         </main>
       </div>

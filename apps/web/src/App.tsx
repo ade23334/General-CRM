@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/layout/AppLayout";
 import { navItems } from "./components/layout/nav";
@@ -18,6 +20,7 @@ import SettingsModule from "./features/settings";
 import TasksModule from "./features/tasks";
 import UsersModule from "./features/users";
 import PlaceholderPage from "./pages/PlaceholderPage";
+import { useTRPC } from "./lib/trpc";
 
 // Modules that are built own their base path; the rest show a placeholder until they exist.
 const modules: Record<string, () => React.JSX.Element> = {
@@ -37,6 +40,7 @@ const modules: Record<string, () => React.JSX.Element> = {
 export default function App() {
   return (
     <BrowserRouter>
+      <BrandTheme />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -67,4 +71,17 @@ export default function App() {
       </Routes>
     </BrowserRouter>
   );
+}
+
+function BrandTheme() {
+  const trpc = useTRPC();
+  const branding = useQuery(trpc.auth.branding.queryOptions());
+  useEffect(() => {
+    if (!branding.data) return;
+    document.documentElement.style.setProperty("--org-brand-primary", branding.data.primaryColor);
+    document.documentElement.style.setProperty("--org-brand-accent", branding.data.accentColor);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", branding.data.primaryColor);
+    document.title = `${branding.data.brandName} CRM`;
+  }, [branding.data]);
+  return null;
 }

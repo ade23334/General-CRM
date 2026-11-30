@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { formatMsisdn, WHATSAPP_WINDOW_HOURS, type TemplateValues } from "@mfcrm/contracts";
 import { branchScope, canSeeAllBranches } from "../../lib/scope.js";
+import { getOrganizationBranding, organizationIdentity } from "../../lib/organization-branding.js";
 import type { SessionUser } from "../../trpc/context.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -78,7 +79,8 @@ export async function optedOutSet(db: Db, organizationId: string, pairs: { chann
 /** Template variable values for the contact linked to a conversation (or a given customer/lead). */
 export async function templateValuesFor(db: Db, organizationId: string, link: { customerId?: string | null; leadId?: string | null }): Promise<TemplateValues> {
   const org = await db.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
-  const base: TemplateValues = { institution: org?.name === "Demo Microfinance" ? "Micro Finance Zambia" : (org?.name ?? "") };
+  const branding = await getOrganizationBranding(db, organizationId);
+  const base: TemplateValues = { institution: organizationIdentity(org?.name ?? "", branding).brandName };
   const select = {
     reference: true,
     firstName: true,

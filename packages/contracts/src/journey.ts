@@ -42,7 +42,7 @@ export type JourneyChecklists = z.infer<typeof journeyChecklistsSchema>;
 export const DEFAULT_JOURNEY_CHECKLISTS: JourneyChecklists = {
   CAPTURE: [{ id: "consent_to_contact", label: "Prospect agreed to be contacted", required: true }],
   FIRST_CONTACT: [
-    { id: "products_explained", label: "Explained the relevant MFZ products and charges", required: false },
+    { id: "products_explained", label: "Explained the relevant products and charges", required: false },
     { id: "next_step_agreed", label: "Agreed a next step with the prospect", required: true },
   ],
   NEEDS_ASSESSMENT: [

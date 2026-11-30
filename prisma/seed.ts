@@ -12,7 +12,7 @@ const LEAD_SOURCES = [
   ["WEBSITE", "Website"],
 ];
 
-// MFZ services from the README, with service-specific lead fields (income/turnover is asked by the
+// Example services from the README, with service-specific lead fields (income/turnover is asked by the
 // general needs-assessment question for every loan, so it is not repeated here) and the documents required before
 // qualification. Admins refine these in Settings → Services. Amount/term limits are left unset until
 // the credit team confirms them.
@@ -29,7 +29,7 @@ const SERVICES: { code: string; name: string; category: "LOAN" | "SAVINGS" | "IN
     name: "Payroll backed loan",
     category: "LOAN",
     description: "Loan repaid through the employer's payroll.",
-    formFields: [...employerFields, { key: "employer_has_mou", label: "Employer has an MOU with MFZ", type: "YES_NO", phase: "CAPTURE", required: true }],
+    formFields: [...employerFields, { key: "employer_has_mou", label: "Employer has an MOU with the institution", type: "YES_NO", phase: "CAPTURE", required: true }],
     requirements: [
       { id: "payslips_3_months", label: "3 latest payslips", required: true },
       { id: "bank_statements_3_months", label: "3 months' bank statements", required: true },
@@ -143,7 +143,7 @@ const SERVICES: { code: string; name: string; category: "LOAN" | "SAVINGS" | "IN
     ],
   },
 ];
-// Example services from earlier development seeds; deactivated so officers only see real MFZ services.
+// Example services from earlier development seeds; deactivated so officers only see active services.
 const RETIRED_SERVICE_CODES = ["SME_WC", "ASSET_FIN", "SALARY", "GROUP", "AGRI", "SAVINGS", "FIXED_DEP", "CREDIT_LIFE"];
 
 const LOOKUPS: Record<string, string[]> = {
@@ -183,55 +183,37 @@ const EMPLOYEE_TYPES: { code: string; name: string; description: string; permiss
   },
 ];
 
-// MFZ branch network (public branch list).
-const MFZ_BRANCHES = [
-  { code: "ARCADES", name: "Arcades", address: "Arcades Mall Unit No 31A, along Great East Road, Lusaka", phone: "0967389032" },
-  { code: "WOODGATE", name: "Woodgate", address: "Woodgate House, Lusaka", phone: "0970404268" },
-  { code: "CENTRAL_PARK", name: "Central Park", address: "Central Park, Cairo Road Northend, Lusaka", phone: "0760783878" },
-  { code: "CHIPATA", name: "Chipata", address: "Parenyatwa Road, Chipata", phone: "0978753731" },
-  { code: "NDOLA", name: "Ndola", address: "Rekays Mall Shop No. 1, Building 3, Ndola", phone: "0972340091" },
-  { code: "SOLWEZI", name: "Solwezi", address: "Plot 349 Independence Avenue, Solwezi", phone: "0963503232" },
-  { code: "CHOMA", name: "Choma", address: "Kings Centre Mall, Town Centre, Room 2, Choma", phone: "0771275745" },
-  { code: "KASAMA", name: "Kasama", address: "Plot 4594 Chester Building, off Lwingu Road, Kasama", phone: "0958235550" },
-  { code: "KABWE", name: "Kabwe", address: "58B Independence Avenue, Town Centre, Kabwe", phone: "0965141613" },
-  { code: "KITWE", name: "Kitwe", address: "Suite 13, Plot No 316, Lyness House, along Freedom Avenue, Kitwe", phone: "0767395048" },
-  { code: "MONGU", name: "Mongu", address: "Nasser Complex Shop No. M6 & M7, Lusaka Road, Mongu", phone: "0761381438" },
-  { code: "MANSA", name: "Mansa", address: "Society House, Mansa", phone: "0960183185" },
-  { code: "CHINGOLA", name: "Chingola", address: "Stezim Building Room No. 4, corner of Kabundi and Kitwe Road, Chingola", phone: "0775769465" },
-  { code: "CHINSALI", name: "Chinsali", address: "Shop No. 1, Chief Chewe Building, Lubwa, Chinsali", phone: "0972379412" },
-];
-
 // Default SMS templates (each fits one or two GSM-7 SMS parts with typical values).
 const SMS_TEMPLATES: { code: string; name: string; category: "TRANSACTIONAL" | "REMINDER" | "MARKETING"; body: string }[] = [
   {
     code: "APPLICATION_RECEIVED",
     name: "Application received",
     category: "TRANSACTIONAL",
-    body: "Dear {{first_name}}, MFZ has received your application ({{reference}}). Your officer {{officer}} will contact you shortly. Queries: {{branch_phone}}",
+    body: "Dear {{first_name}}, {{institution}} has received your application ({{reference}}). Your officer {{officer}} will contact you shortly. Queries: {{branch_phone}}",
   },
   {
     code: "DOCUMENTS_NEEDED",
     name: "Documents needed",
     category: "TRANSACTIONAL",
-    body: "Dear {{first_name}}, to continue your MFZ application please bring your NRC, 3 latest payslips and bank statements to our {{branch}} branch. Call {{branch_phone}}",
+    body: "Dear {{first_name}}, to continue your application with {{institution}} please bring your NRC, 3 latest payslips and bank statements to our {{branch}} branch. Call {{branch_phone}}",
   },
   {
     code: "BRANCH_VISIT_CONFIRMATION",
     name: "Branch visit confirmation",
     category: "TRANSACTIONAL",
-    body: "Dear {{first_name}}, thank you for booking a visit to MFZ {{branch}} branch. Ask for {{officer}}. Call {{branch_phone}} to reschedule.",
+    body: "Dear {{first_name}}, thank you for booking a visit to {{institution}} {{branch}} branch. Ask for {{officer}}. Call {{branch_phone}} to reschedule.",
   },
   {
     code: "PAYMENT_REMINDER",
     name: "Payment reminder",
     category: "REMINDER",
-    body: "Dear {{first_name}}, a friendly reminder that your MFZ loan repayment is due soon. Pay on time to keep a good record. Queries: {{branch_phone}}",
+    body: "Dear {{first_name}}, a friendly reminder that your loan repayment is due soon. Pay on time to keep a good record. Queries: {{branch_phone}}",
   },
   {
     code: "MARKETING_NEW_PRODUCT",
     name: "New product announcement",
     category: "MARKETING",
-    body: "Hi {{first_name}}, MFZ now offers Vehicle Asset Financing for employees and SMEs. Visit our {{branch}} branch or call {{branch_phone}}. Reply STOP to opt out",
+    body: "Hi {{first_name}}, {{institution}} now offers Vehicle Asset Financing for employees and SMEs. Visit our {{branch}} branch or call {{branch_phone}}. Reply STOP to opt out",
   },
 ];
 
@@ -249,22 +231,31 @@ async function main() {
   const org = await prisma.organization.upsert({
     where: { code: "DEMO" },
     update: {},
-    create: { name: "Demo Microfinance", code: "DEMO" },
+    create: { name: "Example Organization", code: "DEMO" },
+  });
+  await prisma.systemSetting.upsert({
+    where: { organizationId_key: { organizationId: org.id, key: "organization.branding" } },
+    update: {},
+    create: {
+      organizationId: org.id,
+      key: "organization.branding",
+      description: "Organization name, logo and visual identity",
+      value: {
+        brandName: "",
+        shortName: "",
+        tagline: "Customer Relationship Management",
+        logoUrl: "",
+        heroImageUrl: "",
+        primaryColor: "#001a49",
+        accentColor: "#356998",
+      },
+    },
   });
   const branch = await prisma.branch.upsert({
     where: { organizationId_code: { organizationId: org.id, code: "HQ" } },
     update: {},
     create: { organizationId: org.id, code: "HQ", name: "Head Office" },
   });
-  for (const b of MFZ_BRANCHES) {
-    // Created once only: later edits made in the Branches screen are kept.
-    await prisma.branch.upsert({
-      where: { organizationId_code: { organizationId: org.id, code: b.code } },
-      update: {},
-      create: { organizationId: org.id, timezone: "Africa/Lusaka", ...b },
-    });
-  }
-
   const existingCodes = new Set((await prisma.permission.findMany({ select: { code: true } })).map((p) => p.code));
   for (const code of PERMISSIONS) {
     const description = PERMISSION_DESCRIPTIONS[code];

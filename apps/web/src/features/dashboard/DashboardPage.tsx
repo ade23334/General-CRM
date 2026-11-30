@@ -52,9 +52,10 @@ function Menu({ trigger, children, align = "right" }: { trigger: (open: boolean)
 
 const menuItem = "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-surface";
 
-function exportCsv(summary: DashboardSummary, range: DateRange, branchName: string) {
+function exportCsv(summary: DashboardSummary, range: DateRange, branchName: string, brandName: string, organizationName: string) {
   const rows: (string | number | null)[][] = [
-    ["Micro Finance Zambia CRM — dashboard export"],
+    [`${brandName} CRM — dashboard export`],
+    ["Institution", organizationName],
     ["Period", rangeLabel(range)],
     ["Branch", branchName],
     ["Generated", new Date(summary.generatedAt).toISOString()],
@@ -94,13 +95,15 @@ function exportCsv(summary: DashboardSummary, range: DateRange, branchName: stri
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `mfz-dashboard-${range.key}-${new Date().toISOString().slice(0, 10)}.csv`;
+  const brandSlug = brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "crm";
+  a.download = `${brandSlug}-dashboard-${range.key}-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
 export default function DashboardPage() {
   const trpc = useTRPC();
+  const branding = useQuery(trpc.auth.branding.queryOptions());
   const me = useMe();
   const can = useCan();
   const ranges = useMemo(() => dateRanges(), []);
@@ -222,7 +225,7 @@ export default function DashboardPage() {
           </Menu>
 
           <button
-            onClick={() => data && exportCsv(data, range, branchName)}
+            onClick={() => data && branding.data && exportCsv(data, range, branchName, branding.data.brandName, branding.data.organizationName)}
             disabled={!data}
             className="flex h-11 items-center gap-2.5 rounded-lg border border-line bg-white px-4 text-[15px] text-ink shadow-sm hover:bg-surface disabled:opacity-50"
           >
@@ -403,7 +406,7 @@ export default function DashboardPage() {
         <p>
           Last updated today at {generatedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · Refreshes every minute · All amounts in {currency}
         </p>
-        <p>© {generatedAt.getFullYear()} Micro Finance Zambia Limited</p>
+        <p>© {generatedAt.getFullYear()} {branding.data?.organizationName ?? "Institution"}</p>
       </footer>
     </div>
   );

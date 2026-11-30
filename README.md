@@ -122,7 +122,7 @@ packages/contracts/src/           # the module's Zod input/output schemas
 - Lead journey in five fixed phases (Capture → First contact → Needs assessment → Qualification → Conversion). Each phase has its own section and an admin-editable checklist; the server blocks moving on until required fields and checklist items are done, and amounts/terms must fall within the chosen service's limits. Conversion creates the customer and, optionally, an opportunity.
 - Permission management in Users & roles: roles such as Loan officer or Branch manager (each user has one, with default permissions; `EmployeeType` in the schema), groups (`Role` in the schema), individual GRANT/DENY exceptions with reason and optional expiry, a permissions matrix and a "who has this" view. Effective permissions = role + groups + grants − denials (deny wins), computed in one place (`apps/api/src/modules/auth/permissions.ts`) and enforced on every request. A lock-out guard keeps at least one active user able to manage permissions.
 - Service-driven lead forms: each service (see "Services" at the end of this README) defines extra lead fields per phase and the documents/requirements ticked in Qualification, with conditions such as "collateral only for non-MOU SME clients". Edited in Settings → Services → (service); the same rules (`packages/contracts/src/services.ts`) drive the form and the server-side phase blockers.
-- Settings: services catalogue (loans, savings, insurance with amount/term limits), admin-managed dropdown lists (loss and disqualification reasons, contact relationships, address types, loan purposes), lead journey checklist editor, lead sources, pipeline stages, tags and institution profile.
+- Settings: services catalogue (loans, savings, insurance with amount/term limits), admin-managed dropdown lists (loss and disqualification reasons, contact relationships, address types, loan purposes), lead journey checklist editor, lead sources, pipeline stages, tags and institution profile. The profile controls the registered and displayed organization names, navigation initials, sign-in tagline, logo URL/path and primary/accent colours; the saved identity is used across the login screen, application shell, exports and messaging.
 
 ### Module ownership
 
@@ -330,7 +330,7 @@ Add-ons
     4. Recent bank statements/finance records 
     5. Vehicle documentation, including ownership aand valuation requirements where applicable 
     6. Customer's minimum required contribution 
-    7. Additional security or documentation were determined by MFZ's credit assessmet.
+    7. Additional security or documentation were determined by the institution's credit assessment.
     
 
 Items needed chatbot and app 

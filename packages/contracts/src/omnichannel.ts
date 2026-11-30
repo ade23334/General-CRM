@@ -233,7 +233,7 @@ export const SAMPLE_TEMPLATE_VALUES: Record<TemplateVariable, string> = {
   branch: "Kitwe",
   branch_phone: "0767395048",
   officer: "Sarah Phiri",
-  institution: "Micro Finance Zambia",
+  institution: "Your institution",
 };
 
 export const consentListQuerySchema = z.object({

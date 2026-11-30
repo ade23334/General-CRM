@@ -1,7 +1,9 @@
 import { NavLink } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/lib/hooks";
+import { useTRPC } from "@/lib/trpc";
 import { navGroups } from "./nav";
 
 interface SidebarProps {
@@ -12,6 +14,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobile }: SidebarProps) {
+  const trpc = useTRPC();
+  const branding = useQuery(trpc.auth.branding.queryOptions());
   const can = useCan();
   const groups = navGroups
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) }))
@@ -31,11 +35,11 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
         aria-label="Main navigation"
       >
         <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-line px-5", collapsed && "lg:justify-center lg:px-0")}>
-          <img
-            src="/mfz-logo-tight.png"
-            alt="Micro Finance Zambia Limited"
-            className={cn("h-auto w-[196px]", collapsed && "lg:hidden")}
-          />
+          {branding.data?.logoUrl ? (
+            <img src={branding.data.logoUrl} alt={branding.data.organizationName} className={cn("max-h-12 w-[196px] object-contain object-left", collapsed && "lg:hidden")} />
+          ) : (
+            <span className={cn("truncate font-display text-sm font-bold text-navy", collapsed && "lg:hidden")}>{branding.data?.brandName ?? "Organization"}</span>
+          )}
           <div
             className={cn(
               "hidden size-10 shrink-0 place-items-center rounded-lg bg-navy font-display text-xs font-extrabold tracking-wide text-white",
@@ -43,7 +47,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
             )}
             aria-hidden
           >
-            MFZ
+            {branding.data?.shortName ?? "ORG"}
           </div>
           <button onClick={onCloseMobile} className="ml-auto text-ink-muted lg:hidden" aria-label="Close menu">
             <X className="size-5" />

@@ -1,6 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import {
   byIdSchema,
+  BRAND_IMAGE_KINDS,
+  BRAND_IMAGE_MAX_BYTES,
+  brandImageKindSchema,
+  brandImageUploadSchema,
   leadSourceInputSchema,
   leadSourceSetActiveSchema,
   leadSourceUpdateSchema,
@@ -24,6 +28,16 @@ import { permissionProcedure, protectedProcedure, router } from "../../trpc/trpc
 import { audit } from "../../lib/audit.js";
 import { isUniqueViolation, money } from "../../lib/records.js";
 import { found, orgScope } from "../../lib/scope.js";
+import { createHash } from "node:crypto";
+import {
+  brandImageBasePath,
+  brandImageKey,
+  brandImagePath,
+  detectBrandImageType,
+  getOrganizationBranding,
+  ORGANIZATION_BRANDING_KEY,
+  organizationIdentity,
+} from "../../lib/organization-branding.js";
 import {
   getJourneyChecklists,
   getPipelineStages,
@@ -231,15 +245,31 @@ export const settingsRouter = router({
 
   organization: manage.query(async ({ ctx }) => {
     const org = found(await ctx.prisma.organization.findUnique({ where: { id: ctx.user.organizationId } }), "Organization");
-    return { id: org.id, name: org.name, code: org.code, timezone: org.timezone, currency: org.currency };
+    const branding = await getOrganizationBranding(ctx.prisma, org.id);
+    return { id: org.id, name: org.name, code: org.code, timezone: org.timezone, currency: org.currency, ...organizationIdentity(org.name, branding) };
   }),
 
   updateOrganization: manage.input(organizationProfileSchema).mutation(async ({ ctx, input }) => {
     const before = found(await ctx.prisma.organization.findUnique({ where: { id: ctx.user.organizationId } }), "Organization");
+    const beforeBranding = await getOrganizationBranding(ctx.prisma, before.id);
+    const branding = {
+      brandName: input.brandName ?? "",
+      shortName: input.shortName ?? "",
+      tagline: input.tagline ?? "",
+      logoUrl: input.logoUrl ?? "",
+      heroImageUrl: input.heroImageUrl ?? "",
+      primaryColor: input.primaryColor,
+      accentColor: input.accentColor,
+    };
     return ctx.prisma.$transaction(async (tx) => {
       const org = await tx.organization.update({
         where: { id: ctx.user.organizationId },
         data: { name: input.name, timezone: input.timezone, currency: input.currency },
+      });
+      await tx.systemSetting.upsert({
+        where: { organizationId_key: { organizationId: org.id, key: ORGANIZATION_BRANDING_KEY } },
+        update: { value: branding },
+        create: { organizationId: org.id, key: ORGANIZATION_BRANDING_KEY, value: branding, description: "Organization name, logo and visual identity" },
       });
       await audit(
         ctx,
@@ -248,13 +278,104 @@ export const settingsRouter = router({
           entityType: "Organization",
           entityId: org.id,
           severity: "WARNING",
-          before: { name: before.name, timezone: before.timezone, currency: before.currency },
-          after: { name: org.name, timezone: org.timezone, currency: org.currency },
+          before: { name: before.name, timezone: before.timezone, currency: before.currency, ...beforeBranding },
+          after: { name: org.name, timezone: org.timezone, currency: org.currency, ...branding },
         },
         tx,
       );
-      return { id: org.id, name: org.name, code: org.code, timezone: org.timezone, currency: org.currency };
+      // Drop uploaded images the profile no longer points at (replaced by a link or cleared).
+      for (const kind of BRAND_IMAGE_KINDS) {
+        const url = kind === "logo" ? branding.logoUrl : branding.heroImageUrl;
+        if (!url.startsWith(brandImageBasePath(org.id, kind))) {
+          await tx.systemSetting.deleteMany({ where: { organizationId: org.id, key: brandImageKey(kind) } });
+        }
+      }
+      return { id: org.id, name: org.name, code: org.code, timezone: org.timezone, currency: org.currency, ...organizationIdentity(org.name, branding) };
     });
+  }),
+
+  /** Stores an uploaded logo or hero image and makes it live straight away. Returns its URL. */
+  uploadBrandImage: manage.input(brandImageUploadSchema).mutation(async ({ ctx, input }) => {
+    const buf = Buffer.from(input.dataBase64, "base64");
+    const label = input.kind === "logo" ? "Logo" : "Hero image";
+    const maxMb = BRAND_IMAGE_MAX_BYTES[input.kind] / (1024 * 1024);
+    if (buf.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "The image file is empty." });
+    if (buf.length > BRAND_IMAGE_MAX_BYTES[input.kind]) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} must be ${maxMb} MB or smaller.` });
+    }
+    const mimeType = detectBrandImageType(buf);
+    if (!mimeType) throw new TRPCError({ code: "BAD_REQUEST", message: "Use a PNG, JPEG or WebP image." });
+
+    const organizationId = ctx.user.organizationId;
+    const hash = createHash("sha256").update(buf).digest("hex").slice(0, 16);
+    const url = brandImagePath(organizationId, input.kind, hash);
+    const field = input.kind === "logo" ? "logoUrl" : "heroImageUrl";
+    const before = await getOrganizationBranding(ctx.prisma, organizationId);
+    const branding = { ...before, [field]: url };
+
+    // Raw SQL: Prisma's JSON serialisation takes tens of seconds for a value this size; this takes about one.
+    // Kept outside the transaction so the slow network write can't expire it. Until the branding row
+    // below points at the new hash, the old URL simply serves the new picture.
+    await ctx.prisma.$executeRaw`
+      INSERT INTO core."SystemSetting" (id, "organizationId", key, value, description, "isSecret", "updatedAt")
+      VALUES (
+        gen_random_uuid(), ${organizationId}::uuid, ${brandImageKey(input.kind)},
+        jsonb_build_object('mimeType', ${mimeType}::text, 'size', ${buf.length}::int, 'hash', ${hash}::text, 'data', ${buf.toString("base64")}::text),
+        ${`Uploaded organization ${input.kind} image`}, false, now()
+      )
+      ON CONFLICT ("organizationId", key) DO UPDATE SET value = EXCLUDED.value, "updatedAt" = now()`;
+
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.systemSetting.upsert({
+        where: { organizationId_key: { organizationId, key: ORGANIZATION_BRANDING_KEY } },
+        update: { value: branding },
+        create: { organizationId, key: ORGANIZATION_BRANDING_KEY, value: branding, description: "Organization name, logo and visual identity" },
+      });
+      await audit(
+        ctx,
+        {
+          action: "settings.brand_image_uploaded",
+          entityType: "Organization",
+          entityId: organizationId,
+          severity: "WARNING",
+          before: { [field]: before[field] ?? "" },
+          after: { [field]: url },
+          metadata: { kind: input.kind, mimeType, size: buf.length },
+        },
+        tx,
+      );
+    });
+    return { kind: input.kind, url };
+  }),
+
+  /** Deletes an uploaded logo or hero image; the app falls back to the brand name / default photo. */
+  removeBrandImage: manage.input(brandImageKindSchema).mutation(async ({ ctx, input }) => {
+    const organizationId = ctx.user.organizationId;
+    const field = input.kind === "logo" ? "logoUrl" : "heroImageUrl";
+    const before = await getOrganizationBranding(ctx.prisma, organizationId);
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.systemSetting.deleteMany({ where: { organizationId, key: brandImageKey(input.kind) } });
+      if (before[field]) {
+        await tx.systemSetting.update({
+          where: { organizationId_key: { organizationId, key: ORGANIZATION_BRANDING_KEY } },
+          data: { value: { ...before, [field]: "" } },
+        });
+      }
+      await audit(
+        ctx,
+        {
+          action: "settings.brand_image_removed",
+          entityType: "Organization",
+          entityId: organizationId,
+          severity: "WARNING",
+          before: { [field]: before[field] ?? "" },
+          after: { [field]: "" },
+          metadata: { kind: input.kind },
+        },
+        tx,
+      );
+    });
+    return { kind: input.kind };
   }),
 
   updatePipelineStages: manage.input(pipelineStagesSchema).mutation(async ({ ctx, input }) => {

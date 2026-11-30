@@ -9,7 +9,7 @@ export const CAMPAIGN_OBJECTIVE_INFO: Record<CampaignObjectiveValue, { label: st
   LEAD_GENERATION: { label: "Lead generation", description: "Find new prospects for a service." },
   CROSS_SELL: { label: "Cross-sell", description: "Offer another service to existing customers." },
   REACTIVATION: { label: "Reactivation", description: "Win back dormant or inactive customers." },
-  AWARENESS: { label: "Awareness", description: "Tell people about MFZ, a branch or an offer." },
+  AWARENESS: { label: "Awareness", description: "Tell people about the institution, a branch or an offer." },
   PAYMENT_REMINDER: { label: "Payment reminders", description: "Nudge customers with upcoming or overdue repayments." },
 };
 

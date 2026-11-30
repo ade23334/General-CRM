@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { normalizeMsisdn, OPT_IN_KEYWORDS, OPT_OUT_KEYWORDS, smsSegments, type MessagingChannel } from "@mfcrm/contracts";
 import { prisma } from "../../lib/prisma.js";
+import { getOrganizationBranding, organizationIdentity } from "../../lib/organization-branding.js";
 import { onSandboxStatus } from "./providers.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -191,6 +192,9 @@ export async function recordInbound(input: InboundMessage) {
     const optIn = OPT_IN_KEYWORDS.includes(keyword);
     if (optOut || optIn) {
       const status = optOut ? "OPTED_OUT" : "OPTED_IN";
+      const org = await tx.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { name: true } });
+      const branding = await getOrganizationBranding(tx, input.organizationId);
+      const brandName = organizationIdentity(org.name, branding).brandName;
       await tx.channelConsent.upsert({
         where: { organizationId_channel_address: { organizationId: input.organizationId, channel: input.channel, address } },
         update: { status, source: "INBOUND_KEYWORD", reason: `Replied "${keyword}"`, changedById: null, changedAt: receivedAt },
@@ -202,8 +206,8 @@ export async function recordInbound(input: InboundMessage) {
         channel: input.channel,
         to: address,
         body: optOut
-          ? "You have been unsubscribed from Micro Finance Zambia messages. Reply START to subscribe again."
-          : "You are subscribed to Micro Finance Zambia messages again. Reply STOP to unsubscribe.",
+          ? `You have been unsubscribed from ${brandName} messages. Reply START to subscribe again.`
+          : `You are subscribed to ${brandName} messages again. Reply STOP to unsubscribe.`,
         metadata: { system: "consent_confirmation" },
       });
     }

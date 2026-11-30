@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { loginInputSchema, requestPasswordResetSchema, resetPasswordSchema, resetTokenSchema } from "@mfcrm/contracts";
 import { z } from "zod";
+import { env } from "../../config/env.js";
+import { getOrganizationBranding, organizationIdentity } from "../../lib/organization-branding.js";
 import { protectedProcedure, publicProcedure, router } from "../../trpc/trpc.js";
 import { verifyDummyPassword, verifyPassword } from "./password.js";
 import { completePasswordReset, findValidResetToken, sendPasswordResetLink } from "./password-reset.js";
@@ -12,6 +14,15 @@ const INVALID_CREDENTIALS = "Invalid email or password";
 
 export const authRouter = router({
   me: publicProcedure.query(({ ctx }) => ctx.user),
+
+  branding: publicProcedure.query(async ({ ctx }) => {
+    const org = await ctx.prisma.organization.findUniqueOrThrow({
+      where: ctx.user ? { id: ctx.user.organizationId } : { code: env.LMS_ORGANIZATION_CODE },
+      select: { id: true, name: true },
+    });
+    const branding = await getOrganizationBranding(ctx.prisma, org.id);
+    return organizationIdentity(org.name, branding);
+  }),
 
   login: publicProcedure.input(loginInputSchema).mutation(async ({ ctx, input }) => {
     const normalizedEmail = input.email.toLowerCase();

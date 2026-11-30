@@ -1,37 +1,35 @@
 @import "tailwindcss";
 
-/* Micro Finance Zambia brand, sampled from public/mfz-logo.png:
-   navy #001a49 (wordmark), blue #356998 (Atlas Mara ring), red #fd0000 (rule). */
 @theme {
   /* Montserrat is the closest open match to the logo's geometric wordmark. */
   --font-display: "Montserrat", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-navy: #001a49;
-  --color-brand-navy-hover: #00123a;
-  --color-brand-blue: #356998;
-  --color-brand-red: #fd0000;
-  --color-brand-tint: #e7eef6;
+  --color-brand-navy: var(--org-brand-primary, #001a49);
+  --color-brand-navy-hover: color-mix(in srgb, var(--org-brand-primary, #001a49) 82%, black);
+  --color-brand-blue: var(--org-brand-accent, #356998);
+  --color-brand-red: var(--org-brand-accent, #fd0000);
+  --color-brand-tint: color-mix(in srgb, var(--org-brand-primary, #001a49) 9%, white);
 
   /* App shell */
   --color-surface: #f4f6f9;
-  --color-line: #e3e8ef;
+  --color-line: #e3e8ef; 
   --color-ink: #1d2433;
   --color-ink-muted: #5f6b7a;
-  --color-heading: #001a49;
-  --color-navy: #001a49;
-  --color-navy-hover: #00123a;
-  --color-link: #356998;
+  --color-heading: var(--org-brand-primary, #001a49);
+  --color-navy: var(--org-brand-primary, #001a49);
+  --color-navy-hover: color-mix(in srgb, var(--org-brand-primary, #001a49) 82%, black);
+  --color-link: var(--org-brand-accent, #356998);
   --color-positive: #0f7b5f;
   /* Brand red darkened to meet 4.5:1 for small text. */
   --color-danger: #d00000;
 
   /* Charts: brand navy to brand blue to light tint */
-  --color-chart-1: #001a49;
-  --color-chart-2: #1f4677;
-  --color-chart-3: #356998;
-  --color-chart-4: #6f93bd;
-  --color-chart-5: #a9c0dc;
+  --color-chart-1: var(--org-brand-primary, #001a49);
+  --color-chart-2: color-mix(in srgb, var(--org-brand-primary, #001a49) 72%, var(--org-brand-accent, #356998));
+  --color-chart-3: var(--org-brand-accent, #356998);
+  --color-chart-4: color-mix(in srgb, var(--org-brand-accent, #356998) 68%, white);
+  --color-chart-5: color-mix(in srgb, var(--org-brand-accent, #356998) 38%, white);
   --color-chart-track: #eef2f7;
 }
 
@@ -41,12 +39,12 @@ body {
 }
 
 .login-backdrop {
-  background: #001a49 url("/hero-bg.jpg") center / cover no-repeat;
+  background: #001a49 var(--login-hero, url("/hero-bg.jpg")) center / cover no-repeat;
 }
 
 /* Keep the subject on the left of the photo visible beside the form panel. */
 .login-photo {
-  background: #001a49 url("/hero-bg.jpg") left center / cover no-repeat;
+  background: #001a49 var(--login-hero, url("/hero-bg.jpg")) left center / cover no-repeat;
 }
 
 @media (min-width: 768px) {
@@ -56,7 +54,7 @@ body {
 
   /* On desktop the photo spans the whole frame so it shows through the torn edge. */
   .login-frame {
-    background: #001a49 url("/hero-bg.jpg") left center / cover no-repeat;
+    background: #001a49 var(--login-hero, url("/hero-bg.jpg")) left center / cover no-repeat;
   }
   .login-frame .login-photo {
     background: transparent;

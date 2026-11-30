@@ -3,8 +3,33 @@ import { currencySchema, idSchema, moneySchema, optionalText } from "./common.js
 import { checklistItemSchema, lookupListKeySchema, serviceCategorySchema } from "./journey.js";
 import { serviceFormFieldsSchema, serviceRequirementsSchema } from "./services.js";
 
+/** Optional image reference: an HTTPS URL or a same-origin path such as /logo.png. */
+const brandImageUrl = () =>
+  z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((value) => {
+      if (!value) return true;
+      if (value.startsWith("/") && !value.startsWith("//")) return true;
+      try {
+        return new URL(value).protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "Use an HTTPS URL or a local path starting with /")
+    .optional()
+    .transform((value) => value || undefined);
+
 export const organizationProfileSchema = z.object({
   name: z.string().trim().min(2).max(160),
+  brandName: optionalText(100),
+  shortName: optionalText(16),
+  tagline: optionalText(140),
+  logoUrl: brandImageUrl(),
+  heroImageUrl: brandImageUrl(),
+  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #001a49"),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #356998"),
   timezone: z
     .string()
     .trim()
@@ -21,6 +46,38 @@ export const organizationProfileSchema = z.object({
   currency: currencySchema.refine((c) => /^[A-Z]{3}$/.test(c), "Use a 3-letter ISO code, e.g. ZMW"),
 });
 export type OrganizationProfileInput = z.infer<typeof organizationProfileSchema>;
+
+export const organizationBrandingSchema = organizationProfileSchema.pick({
+  brandName: true,
+  shortName: true,
+  tagline: true,
+  logoUrl: true,
+  heroImageUrl: true,
+  primaryColor: true,
+  accentColor: true,
+});
+export type OrganizationBranding = z.infer<typeof organizationBrandingSchema>;
+
+/** Images an admin can upload for the organization's branding. Stored in the CRM's own database. */
+export const BRAND_IMAGE_KINDS = ["logo", "hero"] as const;
+export type BrandImageKind = (typeof BRAND_IMAGE_KINDS)[number];
+/** Largest stored image. The browser shrinks pictures before upload, so originals can be bigger. */
+export const BRAND_IMAGE_MAX_BYTES: Record<BrandImageKind, number> = { logo: 1 * 1024 * 1024, hero: 2 * 1024 * 1024 };
+/** Largest original file an admin can pick before it is shrunk in the browser. */
+export const BRAND_IMAGE_MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+/** Longest edge, in pixels, the browser scales each image down to before upload. */
+export const BRAND_IMAGE_MAX_DIMENSION: Record<BrandImageKind, number> = { logo: 1000, hero: 2400 };
+export const BRAND_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+
+export const brandImageUploadSchema = z.object({
+  kind: z.enum(BRAND_IMAGE_KINDS),
+  /** File contents, base64-encoded (no data: prefix). */
+  dataBase64: z
+    .string()
+    .min(1)
+    .max(Math.ceil((BRAND_IMAGE_MAX_BYTES.hero * 4) / 3) + 8),
+});
+export const brandImageKindSchema = z.object({ kind: z.enum(BRAND_IMAGE_KINDS) });
 
 export const leadSourceInputSchema = z.object({
   code: z

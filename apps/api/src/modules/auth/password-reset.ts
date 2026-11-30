@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeMsisdn, RESET_LINK_TTL_MINUTES } from "@mfcrm/contracts";
 import { env } from "../../config/env.js";
+import { getOrganizationBranding, organizationIdentity } from "../../lib/organization-branding.js";
 import { prisma } from "../../lib/prisma.js";
 import { providerFor } from "../omnichannel/providers.js";
 import { hashPassword } from "./password.js";
@@ -53,6 +54,11 @@ export async function sendPasswordResetLink(normalizedEmail: string, meta: Audit
     return;
   }
 
+  const [org, branding] = await Promise.all([
+    prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { name: true } }),
+    getOrganizationBranding(prisma, user.organizationId),
+  ]);
+  const brandName = organizationIdentity(org.name, branding).brandName;
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + RESET_LINK_TTL_MINUTES * 60_000);
   await prisma.$transaction([
@@ -62,7 +68,7 @@ export async function sendPasswordResetLink(normalizedEmail: string, meta: Audit
   ]);
 
   const link = `${env.APP_URL.replace(/\/$/, "")}/reset-password?token=${token}`;
-  const body = `MFZ CRM: reset your password here within ${RESET_LINK_TTL_MINUTES} min: ${link} If you didn't ask for this, ignore this SMS.`;
+  const body = `${brandName} CRM: reset your password here within ${RESET_LINK_TTL_MINUTES} min: ${link} If you didn't ask for this, ignore this SMS.`;
   const provider = providerFor("SMS");
   try {
     await provider.send({ to: phone, body });

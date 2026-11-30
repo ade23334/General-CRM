@@ -197,7 +197,10 @@ const templateFields = {
     .trim()
     .min(1, "Write the message")
     .max(WHATSAPP_MAX_CHARS)
-    .refine((b) => unknownTemplateVariables(b).length === 0, (b) => ({ message: `Unknown variable: ${unknownTemplateVariables(b).join(", ")}` })),
+    .superRefine((b, ctx) => {
+      const unknown = unknownTemplateVariables(b);
+      if (unknown.length) ctx.addIssue({ code: "custom", message: `Unknown variable: ${unknown.join(", ")}` });
+    }),
   whatsappTemplateName: z
     .string()
     .trim()

@@ -70,8 +70,8 @@ const captureFields = {
   phone: phoneSchema,
   email: optionalEmail,
   customerType: customerTypeSchema.default("INDIVIDUAL"),
-  sourceId: z.string({ required_error: "Choose a lead source" }).uuid("Choose a lead source"),
-  serviceId: z.string({ required_error: "Choose a service" }).uuid("Choose a service"),
+  sourceId: z.string({ error: "Choose a lead source" }).uuid("Choose a lead source"),
+  serviceId: z.string({ error: "Choose a service" }).uuid("Choose a service"),
   /** Campaign the lead came from. Omitted on create: attributed automatically if they received a campaign SMS. */
   campaignId: optionalId,
   temperature: leadTemperatureSchema.default("WARM"),

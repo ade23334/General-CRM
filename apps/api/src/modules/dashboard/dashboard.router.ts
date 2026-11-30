@@ -84,11 +84,11 @@ export const dashboardRouter = router({
     // ---- Credit review queue ----
     let creditReview = null;
     if (isCreditAnalyst && can("leads.read")) {
-      const reviewCases = {
+      const reviewCases: Prisma.LeadWhereInput = {
         ...where,
         deletedAt: null,
-        journeyPhase: { in: ["QUALIFICATION", "CONVERSION"] as const },
-        status: { notIn: ["CONVERTED", "DISQUALIFIED", "LOST"] as const },
+        journeyPhase: { in: ["QUALIFICATION", "CONVERSION"] },
+        status: { notIn: ["CONVERTED", "DISQUALIFIED", "LOST"] },
       };
       const branchAccess = branchScope(user);
       const [inQualification, qualified, pendingDocuments, cases] = await Promise.all([

@@ -63,8 +63,11 @@ export async function syncFollowUpTask(
     priority: "NORMAL",
     recurrence: "NONE",
     dueAt,
+    reminderAt: undefined,
     assignedToId: owner?.id ?? ctx.user.id,
     leadId: lead.id,
+    customerId: undefined,
+    opportunityId: undefined,
   });
 }
 

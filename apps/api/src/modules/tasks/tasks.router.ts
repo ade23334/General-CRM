@@ -21,6 +21,7 @@ import {
   createTask,
   dayBounds,
   nextOccurrence,
+  notifyTaskAssignee,
   OPEN_TASK_STATUSES,
   taskInclude,
   taskScope,
@@ -209,7 +210,8 @@ export const tasksRouter = router({
       // Unlinked tasks follow their assignee's branch; linked tasks keep the record's branch.
       const unlinked = !task.leadId && !task.customerId && !task.opportunityId;
       await tx.task.update({ where: { id: task.id }, data: { assignedToId: assignee.id, ...(unlinked ? { branchId: assignee.branchId } : {}) } });
-      await audit(ctx, { action: "task.reassigned", entityType: "Task", entityId: task.id, before: { assignedToId: task.assignedToId }, after: { assignedToId: assignee.id } }, tx);
+      const event = await audit(ctx, { action: "task.reassigned", entityType: "Task", entityId: task.id, before: { assignedToId: task.assignedToId }, after: { assignedToId: assignee.id } }, tx);
+      await notifyTaskAssignee(tx, ctx.user, { ...task, assignedToId: assignee.id }, event.id);
     });
     return { ok: true as const };
   }),

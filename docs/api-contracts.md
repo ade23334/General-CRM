@@ -1,6 +1,6 @@
 # API contracts
 
-Request and response contracts for the **Reports**, **Support** and **Documents** modules. Input schemas are
+Request and response contracts for the **Reports**, **Support**, **Documents**, **Notifications** and **Workflows** modules. Input schemas are
 the Zod schemas in `packages/contracts/src` (named below); TypeScript output types come from `AppRouter`
 (`inferRouterOutputs<AppRouter>`). Behaviour behind the fields is in [data-dictionary.md](data-dictionary.md).
 
@@ -116,7 +116,7 @@ Example — `POST /api/trpc/support.create` with
 
 ---
 
-## 4. Documents (Foundation — contract agreed, to be built)
+## 4. Documents (Built)
 
 Schemas are in `packages/contracts/src/documents.ts`. Document item (`DocumentItem`):
 
@@ -127,7 +127,7 @@ Schemas are in `packages/contracts/src/documents.ts`. Document item (`DocumentIt
   branch: { id, name } | null,
   version: number, replacesId: string | null, replacedById: string | null,
   expiresAt: Date | null, expiringSoon: boolean,          // within 30 days
-  retainUntil: Date | null, retentionDue: boolean, disposedAt: Date | null,
+  retainUntil: Date | null, retentionDue: boolean, archivedAt: Date | null, disposedAt: Date | null,
   uploadedBy: { id, name }, verifiedBy: { id, name } | null, verifiedAt: Date | null, rejectionReason: string | null,
   canVerify: boolean,                                     // has documents.verify, isn't the uploader, scan is CLEAN
   createdAt: Date }
@@ -153,14 +153,16 @@ Plain HTTP because files don't fit tRPC's JSON transport. Same session cookie an
 | Procedure | Type | Permission | Input | Response | Rules and errors |
 |---|---|---|---|---|---|
 | `options` | query | `documents.read` | — | `{ types: string[], maxBytes, mimeTypes, retentionYears }` | Creates default types on first call. |
+| `counts` | query | `documents.read` | — | `{ pending, attention, expiring, retentionDue }` | Within the user's scope; drives the view-tab badges. |
 | `list` | query | `documents.read` | `documentListQuerySchema`: `view` (`all`, `pending`, `verified`, `attention`, `expiring`, `retention_due`, `archived`), owner ids, `branchId?`, `category?`, `status?`, `search?`, paging | paged `DocumentItem` | `attention` = rejected, resubmission needed, scan failed or infected. Archived and disposed excluded except in `archived`. |
-| `get` | query | `documents.read` | `{ id }` | `{ document: DocumentItem, versions: DocumentItem[], history[] }` | `NOT_FOUND` outside scope. |
+| `get` | query | `documents.read` | `{ id }` | `{ document: DocumentItem, versions: DocumentItem[]` (newest first, whole chain) `, scanDetail: string \| null` (only for `INFECTED`/`FAILED`) `, history[] {id, action, createdAt, severity, actor, before, after, metadata} }` | `NOT_FOUND` outside scope. |
 | `downloadUrl` | mutation | `documents.read` | `{ id }` | `{ url: string, expiresAt: Date, filename }` | 60-second signed URL. `BAD_REQUEST` unless `scanStatus = CLEAN` and not disposed. Audits `document.downloaded`. A mutation (not a query) so every issue is deliberate and audited. |
 | `update` | mutation | `documents.manage` | `documentUpdateSchema`: `id`, `category?`, `description?`, `expiresAt?` | `DocumentItem` | Not on archived/disposed documents. Changing category or expiry of a verified document sends it back to `PENDING_VERIFICATION`. |
 | `verify` | mutation | `documents.verify` | `{ id }` | `DocumentItem` | `BAD_REQUEST` if the caller uploaded it ("Someone else must verify your upload"), scan isn't `CLEAN`, or status isn't `PENDING_VERIFICATION`. |
 | `reject` | mutation | `documents.verify` | `documentRejectSchema`: `id`, `reason` (3–1000), `requestResubmission` (default true) | `DocumentItem` | Same maker-checker rule. Status `REQUIRES_RESUBMISSION` or `REJECTED`. |
 | `archive` | mutation | `documents.manage` | `documentArchiveSchema`: `id`, `reason` | `DocumentItem` | File kept until retention review. |
 | `dispose` | mutation | `documents.dispose` | `documentDisposeSchema`: `id`, `reason` | `DocumentItem` | Only when `retainUntil` has passed (`BAD_REQUEST` otherwise). Deletes the stored file, sets `disposedAt`/`disposedById`, keeps the row; audit severity WARNING. |
+| `rescan` | mutation | `documents.manage` | `{ id }` | `DocumentItem` | Only when `scanStatus = FAILED`; scans immediately. (Failed scans are also retried every 30 minutes during the first day.) |
 | `updateRetention` | mutation | `settings.manage` | `documentRetentionSchema`: `retentionYears` (1–50) | `{ retentionYears }` | Applies to retention dates set from now on. |
 
 ### 4.3 Signed download (development storage)
@@ -172,7 +174,76 @@ the provider's presigned GET URL.
 
 ---
 
-## 5. Change rules
+## 5. Notifications — router `notifications` (Built)
+
+Schemas in `packages/contracts/src/notifications.ts`. Every procedure needs a signed-in user and works on
+**their own** notifications only, except the two marked `notifications.manage`.
+
+| Procedure | Type | Permission | Input | Response | Rules |
+|---|---|---|---|---|---|
+| `list` | query | signed in | `notificationListQuerySchema`: `view` (`all` default, `unread`), `page`, `pageSize` | paged `{ id, type, typeLabel, group, title, body, actionUrl, readAt, createdAt, deliveries[] {channel, status, lastError, attempts, sentAt} }` + `unread` | In-app notifications only (`inApp = true`), newest first. |
+| `unreadCount` | query | signed in | — | `{ unread }` | Polled by the header bell every 30 s. |
+| `markRead` | mutation | signed in | `{ ids: uuid[] }` (1–100) | `{ updated }` | Other users' ids are silently ignored (`updated` counts only yours). |
+| `markAllRead` | mutation | signed in | — | `{ updated }` | |
+| `preferences` | query | signed in | — | `{ types[] {type, label, description, group, inAppRequired, IN_APP, SMS, defaults}, phone: string \| null` (masked) `, emailAvailable: false }` | Effective values (stored choice or default). |
+| `updatePreferences` | mutation | signed in | `notificationPreferencesSchema`: `preferences[] {type, channel: IN_APP\|SMS, enabled}` | `{ updated }` | `BAD_REQUEST` when turning off in-app for an `inAppRequired` type. Only real changes are stored and audited (`notification.preferences_updated`). |
+| `deliveries` | query | `notifications.manage` | `notificationDeliveryListQuerySchema`: `status` (`FAILED` default, `SKIPPED`, `PENDING`, `SENT`), paging | paged `{ id, channel, status, destination, attempts, lastError, sentAt, updatedAt, typeLabel, title, createdAt, recipient {id, name}, attemptLog[] {attemptNumber, outcome, error, finishedAt} }` + `counts {STATUS: n}` | Organization-wide. |
+| `retryDelivery` | mutation | `notifications.manage` | `{ deliveryId }` | `{ outcome, status, lastError }` | Only `FAILED`/`SKIPPED`. One immediate attempt (on error it goes back to `FAILED`). `CONFLICT` if someone is already retrying. Audited. |
+
+**For module authors** — the server-side entry point is `notify(tx, input)` in
+`apps/api/src/modules/notifications/notifications.service.ts` (see [architecture.md §4.4](architecture.md)):
+call it inside the business change's transaction, pass the audit event id as `eventKey` and the acting user
+as `actorUserId`, and keep `title` free of customer details. It returns `{ created[], duplicates, skipped[] }`
+and never sends anything itself.
+
+**Tests**: `npm test` (Node's test runner via tsx). `apps/api/test/notifications.test.ts` runs each case in a
+rolled-back transaction with a throwaway organization and a fake SMS provider: duplicate events, retries
+with backoff, the attempt limit, permanent errors, lease takeover, opt-outs, missing numbers, defaults,
+preferences (including at send time) and access rules.
+
+---
+
+## 6. Workflows — router `workflows` (Built)
+
+Schemas in `packages/contracts/src/workflows.ts`. Write procedures return `{ id }` or `{ ok: true }`;
+lifecycle errors are `BAD_REQUEST` with a message, maker-checker violations are `FORBIDDEN`, records of
+another organization are `NOT_FOUND`.
+
+| Procedure | Type | Permission | Input | Rules |
+|---|---|---|---|---|
+| `options` | query | `workflows.read` | — | `{ triggers, actions, operators, users[] {id, name} }` |
+| `list` | query | `workflows.read` | `workflowListQuerySchema` (`search?`, `status?`, paging) | One row per workflow: `{ id, familyId, name, trigger, triggerLabel, latest {id, version, status}, live {…} \| null, runs7d {succeeded, skipped, failed}, lastRunAt }` + `pendingApproval` |
+| `get` | query | `workflows.read` | `{ id }` (a version) | `{ workflow` (content, status, who/when for each lifecycle step, `rejectionReason`)`, versions[], history[]` (audit) `, allowed {edit, submit, withdraw, decide, decideBlockedReason, pause, resume, archive, newVersion} }` |
+| `create` | mutation | `workflows.manage` | `workflowDefinitionSchema`: `name` (3–120), `description?`, `trigger`, `conditions[]` (≤10), `actions[]` (1–5) | Validated with `validateWorkflowDefinition` (fields exist for the trigger, operator fits the type, actions allowed for the record) and named users must be active. Creates v1 `DRAFT`. |
+| `update` | mutation | `workflows.manage` | same + `id` | `DRAFT` only. Adds the caller to `editorIds`. |
+| `newVersion` | mutation | `workflows.manage` | `{ id }` | Copies a live/archived version into a new `DRAFT` (v+1). One open draft/pending per workflow. |
+| `submit` | mutation | `workflows.manage` | `{ id }` | `DRAFT` → `PENDING_APPROVAL`. `BAD_REQUEST` if nobody else holds `workflows.approve`. Notifies the possible approvers. |
+| `withdraw` | mutation | `workflows.manage` | `{ id }` | `PENDING_APPROVAL` → `DRAFT`. |
+| `approve` | mutation | `workflows.approve` | `{ id }` | `FORBIDDEN` if the caller created, edited or submitted this version. → `ACTIVE`; the previous live version → `ARCHIVED`. Notifies the submitter. |
+| `reject` | mutation | `workflows.approve` | `{ id, reason }` | Same rule. → `DRAFT` with `rejectionReason`. Notifies the submitter. |
+| `pause` | mutation | `workflows.manage` | `{ id, reason }` | `ACTIVE` → `PAUSED`, immediately; queued runs are cancelled. |
+| `resume` | mutation | `workflows.manage` | `{ id }` | `PAUSED` → `ACTIVE` unless a newer version is active. |
+| `archive` | mutation | `workflows.manage` | `{ id, reason }` | Any status but `PENDING_APPROVAL`/`ARCHIVED`. |
+| `runs` | query | `workflows.read` | `workflowRunListQuerySchema`: `workflowId?` (any version: all versions' runs), `status?`, paging | `{ items[] {id, status, workflow {id, name, version}, trigger, triggerReference, error, attempts, steps {total, done}, createdAt, finishedAt, nextAttemptAt}, counts, failedEvents }` |
+| `run` | query | `workflows.read` | `{ id }` | Full trace: `run` (status, error, attempts, retries, `conditions` with actual values), `workflow`, `event` (type, record, actor, payload), `steps[]` (action config, status, output, `attemptLog[]`), `canRetry` |
+| `retryRun` | mutation | `workflows.manage` | `{ id }` | `FAILED`/`CANCELLED` runs of an `ACTIVE` workflow: one pass now from the first unfinished step. `CONFLICT` if already being retried. Returns `{ outcome }`. |
+| `events` | query | `workflows.read` | paging | `{ items[] {id, type, reference, entityType, entityId, status, attempts, error, runs, createdAt, processedAt} }` |
+
+**For module authors**: publish with the helpers in `apps/api/src/modules/workflows/events.ts` inside your
+change's transaction, passing the audit event id as `eventKey`. To add a trigger: define it in
+`WORKFLOW_TRIGGERS` (label, record kind, fields) and publish it; to add an action: add it to
+`workflowActionSchema` / `WORKFLOW_ACTIONS` and a handler in `ACTION_HANDLERS` that does all its writes
+through the `tx` it is given (that is what makes retries safe).
+
+**Tests**: `apps/api/test/workflows.test.ts` — permission boundaries (no permission, viewer, maker can't
+approve, editors/submitters can't approve even with the permission, other organizations), approval paths
+(reject → edit → resubmit → approve; new version replaces old), end-to-end trace, duplicate events,
+pause/cancel, retries without repeating finished steps, rollback of a half-done step, the attempt limit,
+permanent errors and manual retry.
+
+---
+
+## 7. Change rules
 
 - Adding an optional input field or a new response field is backward-compatible.
 - Removing or renaming a field, or tightening validation, needs both web and API updated in the same change.

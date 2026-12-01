@@ -12,8 +12,10 @@ import BranchesModule from "./features/branches";
 import CampaignsModule from "./features/campaigns";
 import CustomersModule from "./features/customers";
 import DashboardPage from "./features/dashboard/DashboardPage";
+import DocumentsModule from "./features/documents";
 import LeadsModule from "./features/leads";
 import LmsModule from "./features/lms";
+import NotificationsModule from "./features/notifications";
 import OmnichannelModule from "./features/omnichannel";
 import OpportunitiesModule from "./features/opportunities";
 import ReportsModule from "./features/reports";
@@ -21,6 +23,7 @@ import SupportModule from "./features/support";
 import SettingsModule from "./features/settings";
 import TasksModule from "./features/tasks";
 import UsersModule from "./features/users";
+import WorkflowsModule from "./features/workflows";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import { useTRPC } from "./lib/trpc";
 
@@ -34,11 +37,13 @@ const modules: Record<string, () => React.JSX.Element> = {
   "/tasks": TasksModule,
   "/reports": ReportsModule,
   "/support": SupportModule,
+  "/documents": DocumentsModule,
   "/users": UsersModule,
   "/branches": BranchesModule,
   "/settings": SettingsModule,
   "/audit": AuditModule,
   "/integrations": LmsModule,
+  "/workflows": WorkflowsModule,
 };
 
 export default function App() {
@@ -57,6 +62,8 @@ export default function App() {
           }
         >
           <Route index element={<DashboardPage />} />
+          {/* Every signed-in user has notifications, so it's routed outside the permission-filtered menu. */}
+          <Route path="notifications/*" element={<NotificationsModule />} />
           {navItems
             .filter((item) => item.path !== "/")
             .map((item) => {

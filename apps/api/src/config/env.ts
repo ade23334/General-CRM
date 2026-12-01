@@ -42,6 +42,21 @@ const envSchema = z
     WHATSAPP_PHONE_NUMBER_ID: optional,
     WHATSAPP_APP_SECRET: optional,
     WHATSAPP_VERIFY_TOKEN: optional,
+
+    // ---- Documents ----
+    // "local" keeps files in STORAGE_LOCAL_DIR (development only); "s3" uses an S3-compatible bucket.
+    STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+    STORAGE_LOCAL_DIR: z.string().default("./storage"),
+    S3_BUCKET: optional,
+    S3_REGION: optional,
+    // Set for non-AWS providers (Cloudflare R2, MinIO), e.g. https://<account>.r2.cloudflarestorage.com
+    S3_ENDPOINT: optional,
+    S3_ACCESS_KEY_ID: optional,
+    S3_SECRET_ACCESS_KEY: optional,
+    // "sandbox" flags only the EICAR test file (development only); "clamav" uses a ClamAV daemon.
+    DOCUMENT_SCANNER: z.enum(["sandbox", "clamav"]).default("sandbox"),
+    CLAMAV_HOST: z.string().default("127.0.0.1"),
+    CLAMAV_PORT: z.coerce.number().int().default(3310),
   })
   .superRefine((e, ctx) => {
     if (e.COMMS_SMS_PROVIDER === "africastalking" && (!e.AT_USERNAME || !e.AT_API_KEY)) {
@@ -52,6 +67,12 @@ const envSchema = z
     }
     if (e.NODE_ENV === "production" && (e.COMMS_SMS_PROVIDER === "sandbox" || e.COMMS_WHATSAPP_PROVIDER === "sandbox")) {
       ctx.addIssue({ code: "custom", path: ["COMMS_SMS_PROVIDER"], message: "Sandbox messaging providers can't be used in production" });
+    }
+    if (e.STORAGE_DRIVER === "s3" && (!e.S3_BUCKET || !e.S3_REGION || !e.S3_ACCESS_KEY_ID || !e.S3_SECRET_ACCESS_KEY)) {
+      ctx.addIssue({ code: "custom", path: ["S3_BUCKET"], message: "S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for S3 storage" });
+    }
+    if (e.NODE_ENV === "production" && (e.STORAGE_DRIVER === "local" || e.DOCUMENT_SCANNER === "sandbox")) {
+      ctx.addIssue({ code: "custom", path: ["STORAGE_DRIVER"], message: "Local document storage and the sandbox scanner can't be used in production" });
     }
     if (e.NODE_ENV === "production" && e.COMMS_SMS_PROVIDER === "africastalking" && !e.OMNI_WEBHOOK_TOKEN) {
       ctx.addIssue({ code: "custom", path: ["OMNI_WEBHOOK_TOKEN"], message: "OMNI_WEBHOOK_TOKEN is required to accept SMS callbacks in production" });

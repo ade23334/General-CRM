@@ -18,6 +18,8 @@ import { audit } from "../../lib/audit.js";
 import { generateReference, page, withUniqueRetry } from "../../lib/records.js";
 import { assertBranchAccess, branchScope, found } from "../../lib/scope.js";
 import { conversationScope } from "../omnichannel/inbox.service.js";
+import { notify } from "../notifications/notifications.service.js";
+import { publishTicketEvent } from "../workflows/events.js";
 import { dueFrom, getSla, notifyCustomer, OPEN_STATUSES, SLA_KEY, ticketCategories, ticketInclude, ticketScope, toTicketItem } from "./support.service.js";
 
 const read = permissionProcedure("support.read");
@@ -37,6 +39,28 @@ async function findTicket(ctx: AuthedCtx, id: string) {
 async function assertAssignable(ctx: AuthedCtx, userId: string) {
   const u = await ctx.prisma.user.findFirst({ where: { id: userId, organizationId: ctx.user.organizationId, status: "ACTIVE", deletedAt: null }, select: { id: true } });
   if (!u) bad("Choose an active staff member to assign.");
+}
+
+/** Tells the (new) assignee. Runs inside the change's transaction so it commits with it. */
+function notifyTicketAssignee(
+  tx: Prisma.TransactionClient,
+  ctx: AuthedCtx,
+  t: { id: string; reference: string; subject: string; assignedToId: string | null },
+  type: "ticket.assigned" | "ticket.escalated",
+  eventId: string,
+  reason?: string,
+) {
+  return notify(tx, {
+    organizationId: ctx.user.organizationId,
+    type,
+    userIds: [t.assignedToId],
+    actorUserId: ctx.user.id,
+    title: type === "ticket.escalated" ? `Ticket ${t.reference} escalated to you` : `Ticket ${t.reference} assigned to you`,
+    body: reason ? `${t.subject} — Reason: ${reason}` : t.subject,
+    actionUrl: `/support/${t.id}`,
+    entity: { type: "SupportTicket", id: t.id },
+    eventKey: eventId,
+  });
 }
 
 async function assertCategory(ctx: AuthedCtx, category: string) {
@@ -202,7 +226,7 @@ export const supportRouter = router({
             dueAt: dueFrom(now, input.priority, sla),
           },
         });
-        await audit(
+        const event = await audit(
           ctx,
           {
             action: "ticket.created",
@@ -213,6 +237,8 @@ export const supportRouter = router({
           },
           tx,
         );
+        await notifyTicketAssignee(tx, ctx, t, "ticket.assigned", event.id);
+        await publishTicketEvent(tx, "ticket.created", t.id, event.id, ctx.user.id);
         return t;
       }),
     );
@@ -253,7 +279,8 @@ export const supportRouter = router({
     const status = input.assignedToId ? (t.status === "OPEN" ? "ASSIGNED" : t.status) : t.status === "ASSIGNED" ? "OPEN" : t.status;
     return ctx.prisma.$transaction(async (tx) => {
       const u = await tx.supportTicket.update({ where: { id: t.id }, data: { assignedToId: input.assignedToId, status }, include: ticketInclude });
-      await audit(ctx, { action: "ticket.assigned", entityType: "SupportTicket", entityId: t.id, before: { assignedToId: t.assignedToId }, after: { assignedToId: input.assignedToId, assignedTo: u.assignedTo ? `${u.assignedTo.firstName} ${u.assignedTo.lastName}` : null } }, tx);
+      const event = await audit(ctx, { action: "ticket.assigned", entityType: "SupportTicket", entityId: t.id, before: { assignedToId: t.assignedToId }, after: { assignedToId: input.assignedToId, assignedTo: u.assignedTo ? `${u.assignedTo.firstName} ${u.assignedTo.lastName}` : null } }, tx);
+      if (input.assignedToId && input.assignedToId !== t.assignedToId) await notifyTicketAssignee(tx, ctx, u, "ticket.assigned", event.id);
       return toTicketItem(u);
     });
   }),
@@ -317,7 +344,7 @@ export const supportRouter = router({
         include: ticketInclude,
       });
       await tx.ticketComment.create({ data: { ticketId: t.id, authorId: ctx.user.id, body: `Escalated: ${input.reason}`, isInternal: true } });
-      await audit(
+      const event = await audit(
         ctx,
         {
           action: "ticket.escalated",
@@ -330,6 +357,8 @@ export const supportRouter = router({
         },
         tx,
       );
+      await notifyTicketAssignee(tx, ctx, u, "ticket.escalated", event.id, input.reason);
+      await publishTicketEvent(tx, "ticket.escalated", t.id, event.id, ctx.user.id);
       return toTicketItem(u);
     });
   }),

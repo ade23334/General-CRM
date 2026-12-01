@@ -11,6 +11,7 @@ import { fieldErrors, formError, leadStatusTone, OpportunitiesPanel, temperature
 import ActivityTimeline from "@/features/tasks/activities/ActivityTimeline";
 import TasksPanel from "@/features/tasks/TasksPanel";
 import ConversationPanel from "@/features/omnichannel/ConversationPanel";
+import DocumentsPanel from "@/features/documents/DocumentsPanel";
 import { JourneySections, JourneyStepper } from "./JourneySections";
 import { LookupTextSelect } from "./lookups";
 
@@ -127,6 +128,7 @@ export default function LeadDetail() {
           <TasksPanel leadId={l.id} />
           <ActivityTimeline leadId={l.id} />
           <ConversationPanel leadId={l.id} compact />
+          <DocumentsPanel owner={{ kind: "lead", id: l.id, name: l.name }} description="Application documents collected before the lead becomes a customer." />
           <NotesPanel leadId={l.id} notes={l.noteHistory} canAdd={canManage} />
           <OpportunitiesPanel leadId={l.id} />
           <Panel>

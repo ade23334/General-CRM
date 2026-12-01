@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CircleHelp, LogOut, Menu, Search } from "lucide-react";
 import { useTRPC } from "@/lib/trpc";
-import ReminderBell from "@/features/tasks/ReminderBell";
+import NotificationBell from "@/features/notifications/NotificationBell";
 import { navItems } from "./nav";
 
 function UserMenu() {
@@ -89,7 +89,7 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[15px]">
         <span className="hidden text-ink-muted sm:inline">Workspace</span>
         <ChevronRight className="hidden size-4 text-ink-muted sm:block" aria-hidden />
-        <span className="truncate font-medium text-ink">{current?.label ?? "Workspace"}</span>
+        <span className="truncate font-medium text-ink">{current?.label ?? (location.pathname.startsWith("/notifications") ? "Notifications" : "Workspace")}</span>
       </nav>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-4">
@@ -108,7 +108,7 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
         <button className="grid size-9 place-items-center rounded-full text-ink-muted hover:bg-surface hover:text-ink" aria-label="Help">
           <CircleHelp className="size-5" />
         </button>
-        <ReminderBell />
+        <NotificationBell />
         <div className="hidden h-8 w-px bg-line sm:block" aria-hidden />
         <UserMenu />
       </div>

@@ -7,6 +7,7 @@ import { formatDate, formatMoney, humanize, initials } from "@/lib/format";
 import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import DocumentsPanel from "@/features/documents/DocumentsPanel";
 import CustomerLoansPanel from "@/features/lms/CustomerLoansPanel";
 import ConversationPanel from "@/features/omnichannel/ConversationPanel";
 import ActivityTimeline from "@/features/tasks/activities/ActivityTimeline";
@@ -167,6 +168,7 @@ export default function CustomerDetail() {
     { to: `${base}/application`, label: "Application", count: c.convertedFromLeads.length },
     { to: `${base}/contacts`, label: "Contacts & addresses", count: c.contacts.length + c.addresses.length },
     { to: `${base}/identity`, label: "Identity", count: c.identifiers.length },
+    { to: `${base}/documents`, label: "Documents", show: can("documents.read") },
     { to: `${base}/interactions`, label: "Tasks & interactions", show: can("tasks.read") },
     { to: `${base}/messages`, label: "Messages", show: can("communications.read") },
     { to: `${base}/activity`, label: "History" },
@@ -244,6 +246,10 @@ export default function CustomerDetail() {
               }
             />
             <Route path="identity" element={<IdentifiersPanel customerId={c.id} identifiers={c.identifiers} />} />
+            <Route
+              path="documents"
+              element={can("documents.read") ? <DocumentsPanel owner={{ kind: "customer", id: c.id, name: c.name }} /> : <Navigate to={base} replace />}
+            />
             <Route
               path="interactions"
               element={

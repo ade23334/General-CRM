@@ -251,6 +251,7 @@ enum NotificationChannel {
 
 enum WorkflowStatus {
   DRAFT
+  PENDING_APPROVAL
   ACTIVE
   PAUSED
   ARCHIVED
@@ -262,6 +263,7 @@ enum WorkflowRunStatus {
   PENDING
   RUNNING
   SUCCEEDED
+  SKIPPED
   FAILED
   CANCELLED
 
@@ -368,37 +370,40 @@ model Organization {
   createdAt DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @db.Timestamptz(6)
 
-  branches            Branch[]
-  departments         Department[]
-  users               User[]
-  roles               Role[]
-  employeeTypes       EmployeeType[]
-  permissionOverrides UserPermissionOverride[]
-  leadSources         LeadSource[]
-  services            Service[]
-  lookupValues        LookupValue[]
-  leads               Lead[]
-  customers           Customer[]
-  opportunities       Opportunity[]
-  tasks               Task[]
-  activities          Activity[]
-  messages            CommunicationMessage[]
-  conversations       Conversation[]
-  messageTemplates    MessageTemplate[]
-  channelConsents     ChannelConsent[]
-  broadcasts          Broadcast[]
-  campaigns           Campaign[]
-  tickets             SupportTicket[]
-  documents           CustomerDocument[]
-  lmsLinks            LmsCustomerLink[]
-  loanSnapshots       LmsLoanSnapshot[]
-  integrationEvents   IntegrationEvent[]
-  notifications       Notification[]
-  workflows           WorkflowDefinition[]
-  workflowRuns        WorkflowExecution[]
-  auditEvents         AuditEvent[]
-  tags                Tag[]
-  settings            SystemSetting[]
+  branches                Branch[]
+  departments             Department[]
+  users                   User[]
+  roles                   Role[]
+  employeeTypes           EmployeeType[]
+  permissionOverrides     UserPermissionOverride[]
+  leadSources             LeadSource[]
+  services                Service[]
+  lookupValues            LookupValue[]
+  leads                   Lead[]
+  customers               Customer[]
+  opportunities           Opportunity[]
+  tasks                   Task[]
+  activities              Activity[]
+  messages                CommunicationMessage[]
+  conversations           Conversation[]
+  messageTemplates        MessageTemplate[]
+  channelConsents         ChannelConsent[]
+  broadcasts              Broadcast[]
+  campaigns               Campaign[]
+  tickets                 SupportTicket[]
+  documents               CustomerDocument[]
+  lmsLinks                LmsCustomerLink[]
+  loanSnapshots           LmsLoanSnapshot[]
+  integrationEvents       IntegrationEvent[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  notificationDeliveries  NotificationDelivery[]
+  workflows               WorkflowDefinition[]
+  workflowRuns            WorkflowExecution[]
+  businessEvents          BusinessEvent[]
+  auditEvents             AuditEvent[]
+  tags                    Tag[]
+  settings                SystemSetting[]
 
   @@index([status])
   @@schema("core")
@@ -506,6 +511,7 @@ model User {
   verifiedDocuments       CustomerDocument[]       @relation("DocumentVerifier")
   disposedDocuments       CustomerDocument[]       @relation("DocumentDisposer")
   notifications           Notification[]
+  notificationPreferences NotificationPreference[]
   createdWorkflows        WorkflowDefinition[]
   workflowRuns            WorkflowExecution[]
   auditEvents             AuditEvent[]
@@ -1357,65 +1363,274 @@ model IntegrationEvent {
   @@schema("crm")
 }
 
+/// One notification for one user. The in-app record; outside channels (SMS) hang off it as deliveries.
 model Notification {
-  id             String              @id @default(uuid()) @db.Uuid
-  organizationId String              @db.Uuid
-  userId         String              @db.Uuid
-  channel        NotificationChannel @default(IN_APP)
+  id             String                 @id @default(uuid()) @db.Uuid
+  organizationId String                 @db.Uuid
+  userId         String                 @db.Uuid
+  /// Legacy column; the in-app record is always IN_APP. Outside channels are NotificationDelivery rows.
+  channel        NotificationChannel    @default(IN_APP)
+  /// Type code from NOTIFICATION_TYPES (packages/contracts/src/notifications.ts).
+  type           String                 @default("system.message")
+  /// Identity of the business event. Unique per user, so a repeated event never creates a second notification.
+  dedupeKey      String?
+  /// Shown by SMS too, so never customer names or identity numbers.
   title          String
+  /// Shown in the CRM only.
   body           String
+  /// App path to open, e.g. /support/<id>.
   actionUrl      String?
-  readAt         DateTime?           @db.Timestamptz(6)
-  sentAt         DateTime?           @db.Timestamptz(6)
-  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  entityType     String?
+  entityId       String?
+  /// false when the user turned in-app off for this type but still gets it by SMS.
+  inApp          Boolean                @default(true)
+  readAt         DateTime?              @db.Timestamptz(6)
+  sentAt         DateTime?              @db.Timestamptz(6)
+  createdAt      DateTime               @default(now()) @db.Timestamptz(6)
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  deliveries     NotificationDelivery[]
 
+  @@unique([userId, dedupeKey])
   @@index([organizationId, userId, readAt, createdAt])
+  @@index([userId, inApp, createdAt])
   @@schema("core")
 }
 
-model WorkflowDefinition {
+/// A user's choice for one notification type and channel. No row = the type's default.
+model NotificationPreference {
   id             String              @id @default(uuid()) @db.Uuid
   organizationId String              @db.Uuid
-  createdById    String              @db.Uuid
-  name           String
-  description    String?
-  triggerEvent   String
-  conditions     Json
-  actions        Json
-  status         WorkflowStatus      @default(DRAFT)
-  version        Int                 @default(1)
-  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  userId         String              @db.Uuid
+  type           String
+  channel        NotificationChannel
+  enabled        Boolean
   updatedAt      DateTime            @updatedAt @db.Timestamptz(6)
   organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  createdBy      User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  executions     WorkflowExecution[]
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  @@unique([organizationId, name, version])
+  @@unique([userId, type, channel])
+  @@schema("core")
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+
+  @@schema("core")
+}
+
+/// Sending one notification over one outside channel. One row per (notification, channel): the idempotency guard.
+model NotificationDelivery {
+  id                String                        @id @default(uuid()) @db.Uuid
+  organizationId    String                        @db.Uuid
+  notificationId    String                        @db.Uuid
+  channel           NotificationChannel
+  status            NotificationDeliveryStatus    @default(PENDING)
+  /// Masked destination (e.g. 26097***4567), recorded when sent or skipped. Never the full number.
+  destination       String?
+  attempts          Int                           @default(0)
+  /// When the worker should next pick it up; while SENDING, the end of the worker's lease.
+  nextAttemptAt     DateTime?                     @db.Timestamptz(6)
+  /// Why the last attempt failed, or why it was skipped (opted out, no phone...).
+  lastError         String?
+  provider          String?
+  providerMessageId String?
+  sentAt            DateTime?                     @db.Timestamptz(6)
+  createdAt         DateTime                      @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime                      @updatedAt @db.Timestamptz(6)
+  organization      Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  notification      Notification                  @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  attemptLog        NotificationDeliveryAttempt[]
+
+  @@unique([notificationId, channel])
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, status, createdAt])
+  @@schema("core")
+}
+
+/// One try at sending a delivery (append-only).
+model NotificationDeliveryAttempt {
+  id            String               @id @default(uuid()) @db.Uuid
+  deliveryId    String               @db.Uuid
+  attemptNumber Int
+  /// SENT, ERROR (will retry), FAILED (gave up) or SKIPPED.
+  outcome       String
+  provider      String?
+  error         String?
+  startedAt     DateTime             @db.Timestamptz(6)
+  finishedAt    DateTime             @default(now()) @db.Timestamptz(6)
+  delivery      NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+
+  @@unique([deliveryId, attemptNumber])
+  @@schema("core")
+}
+
+/// One VERSION of a workflow. Versions of the same workflow share familyId; content is frozen once submitted.
+model WorkflowDefinition {
+  id              String              @id @default(uuid()) @db.Uuid
+  organizationId  String              @db.Uuid
+  /// Shared by every version of the same workflow (the id of version 1).
+  familyId        String?             @db.Uuid
+  createdById     String              @db.Uuid
+  name            String
+  description     String?
+  /// Trigger code from WORKFLOW_TRIGGERS (packages/contracts/src/workflows.ts).
+  triggerEvent    String
+  /// WorkflowCondition[]; all must match.
+  conditions      Json
+  /// WorkflowAction[]; run in order.
+  actions         Json
+  status          WorkflowStatus      @default(DRAFT)
+  version         Int                 @default(1)
+  /// Everyone who created or edited this version. None of them may approve it (maker-checker).
+  editorIds       String[]            @default([]) @db.Uuid
+  updatedById     String?             @db.Uuid
+  submittedById   String?             @db.Uuid
+  submittedAt     DateTime?           @db.Timestamptz(6)
+  approvedById    String?             @db.Uuid
+  approvedAt      DateTime?           @db.Timestamptz(6)
+  rejectedById    String?             @db.Uuid
+  rejectedAt      DateTime?           @db.Timestamptz(6)
+  rejectionReason String?
+  activatedAt     DateTime?           @db.Timestamptz(6)
+  pausedAt        DateTime?           @db.Timestamptz(6)
+  archivedAt      DateTime?           @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @db.Timestamptz(6)
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy       User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  executions      WorkflowExecution[]
+
+  @@unique([familyId, version])
   @@index([organizationId, status, triggerEvent])
+  @@index([organizationId, familyId])
   @@schema("crm")
 }
 
+/// One run of one workflow version for one business event. (workflowId, eventId) is unique: an event runs a version once.
 model WorkflowExecution {
   id               String             @id @default(uuid()) @db.Uuid
   organizationId   String             @db.Uuid
   workflowId       String             @db.Uuid
+  eventId          String?            @db.Uuid
+  /// Who retried it by hand (null for automatic runs).
   initiatedById    String?            @db.Uuid
   status           WorkflowRunStatus  @default(PENDING)
+  /// e.g. "Lead LD-2612-ABC123", for people reading the run list.
   triggerReference String?
+  /// The event payload the run was evaluated against.
   input            Json?
+  /// { conditions: [{ field, op, value, actual, matched }] }
   output           Json?
   error            String?
+  /// Worker passes so far (each pass runs the remaining steps).
+  attempts         Int                @default(0)
+  /// When the worker should next pick it up; while RUNNING, the end of the worker's lease.
+  nextAttemptAt    DateTime?          @db.Timestamptz(6)
+  manualRetries    Int                @default(0)
   startedAt        DateTime?          @db.Timestamptz(6)
   finishedAt       DateTime?          @db.Timestamptz(6)
   createdAt        DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
   organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   workflow         WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Restrict)
   initiatedBy      User?              @relation(fields: [initiatedById], references: [id], onDelete: Restrict)
+  event            BusinessEvent?     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  steps            WorkflowStep[]
 
+  @@unique([workflowId, eventId])
   @@index([organizationId, status, createdAt])
   @@index([workflowId, createdAt])
+  @@index([status, nextAttemptAt])
+  @@schema("crm")
+}
+
+enum WorkflowStepStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+
+  @@schema("crm")
+}
+
+/// One action of one run. A step's effect and its SUCCEEDED mark are written in one transaction, so a retry
+/// never repeats a step that already took effect.
+model WorkflowStep {
+  id          String                @id @default(uuid()) @db.Uuid
+  executionId String                @db.Uuid
+  position    Int
+  /// Action type, e.g. create_task.
+  type        String
+  status      WorkflowStepStatus    @default(PENDING)
+  attempts    Int                   @default(0)
+  lastError   String?
+  /// What it did, e.g. { taskId } or { skipped: "opted out" }.
+  output      Json?
+  startedAt   DateTime?             @db.Timestamptz(6)
+  finishedAt  DateTime?             @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @db.Timestamptz(6)
+  execution   WorkflowExecution     @relation(fields: [executionId], references: [id], onDelete: Restrict)
+  attemptLog  WorkflowStepAttempt[]
+
+  @@unique([executionId, position])
+  @@schema("crm")
+}
+
+/// Append-only log of tries of a step.
+model WorkflowStepAttempt {
+  id            String       @id @default(uuid()) @db.Uuid
+  stepId        String       @db.Uuid
+  attemptNumber Int
+  /// SUCCEEDED, ERROR (will retry), FAILED or SKIPPED.
+  outcome       String
+  error         String?
+  startedAt     DateTime     @db.Timestamptz(6)
+  finishedAt    DateTime     @default(now()) @db.Timestamptz(6)
+  step          WorkflowStep @relation(fields: [stepId], references: [id], onDelete: Restrict)
+
+  @@unique([stepId, attemptNumber])
+  @@schema("crm")
+}
+
+enum BusinessEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+
+  @@schema("crm")
+}
+
+/// Outbox of business events, written in the same transaction as the change that caused them.
+/// The workflow worker turns each into runs of the matching active workflows.
+model BusinessEvent {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  /// Trigger code, e.g. lead.created.
+  type           String
+  entityType     String
+  entityId       String
+  /// Unique per organization: publishing the same event twice stores it once.
+  dedupeKey      String
+  actorUserId    String?             @db.Uuid
+  /// { reference, fields: {...}, refs: { ownerId, customerId, leadId, branchId } }. No phone numbers or identity numbers.
+  payload        Json
+  status         BusinessEventStatus @default(PENDING)
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime?           @default(now()) @db.Timestamptz(6)
+  error          String?
+  processedAt    DateTime?           @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  executions     WorkflowExecution[]
+
+  @@unique([organizationId, dedupeKey])
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, entityType, entityId])
   @@schema("crm")
 }
 

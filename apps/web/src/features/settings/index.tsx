@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { Building, ClipboardCheck, Kanban, LifeBuoy, ListChecks, Package, Signpost, Tags, type LucideIcon } from "lucide-react";
+import { Building, ClipboardCheck, FileText, Kanban, LifeBuoy, ListChecks, Package, Signpost, Tags, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import JourneySection from "./JourneySection";
@@ -9,6 +9,7 @@ import OrganizationSection from "./OrganizationSection";
 import PipelineSection from "./PipelineSection";
 import ServiceDetailPage from "./ServiceDetailPage";
 import ServicesSection from "./ServicesSection";
+import DocumentsSection from "./DocumentsSection";
 import SupportSection from "./SupportSection";
 import TagsSection from "./TagsSection";
 
@@ -38,8 +39,11 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     ],
   },
   {
-    group: "Support",
-    items: [{ to: "/settings/support", label: "Ticket deadlines & categories", icon: LifeBuoy }],
+    group: "Support & documents",
+    items: [
+      { to: "/settings/support", label: "Ticket deadlines & categories", icon: LifeBuoy },
+      { to: "/settings/documents", label: "Document types & retention", icon: FileText },
+    ],
   },
 ];
 
@@ -92,6 +96,7 @@ export default function SettingsModule() {
             <Route path="lists/:listKey" element={<ListsSection />} />
             <Route path="tags" element={<TagsSection />} />
             <Route path="support" element={<SupportSection />} />
+            <Route path="documents" element={<DocumentsSection />} />
             <Route path="*" element={<Navigate to="/settings" replace />} />
           </Routes>
         </div>

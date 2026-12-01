@@ -22,6 +22,8 @@ import { audit } from "../../lib/audit.js";
 import { branchScope, found } from "../../lib/scope.js";
 import { fullName, generateReference, isUniqueViolation, normalizeEmail, normalizePhone, page, withUniqueRetry } from "../../lib/records.js";
 import { assertOwner, customerDisplayName, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "./customers.service.js";
+import { applyCustomerRetention } from "../documents/documents.service.js";
+import { publishCustomerStatusEvent } from "../workflows/events.js";
 import { decryptIdentifier, encryptIdentifier, identifierLookupHash, maskIdentifier } from "./identifiers.js";
 
 const read = permissionProcedure("customers.read");
@@ -314,11 +316,14 @@ export const customersRouter = router({
     if (existing.status === input.status) return { ok: true as const };
     await ctx.prisma.$transaction(async (tx) => {
       await tx.customer.update({ where: { id: existing.id }, data: { status: input.status } });
-      await audit(
+      // Ending (or resuming) the relationship starts (or clears) the document retention clock.
+      await applyCustomerRetention(tx, ctx.user.organizationId, existing.id, input.status, new Date(), ctx.user.id);
+      const event = await audit(
         ctx,
         { action: "customer.status_changed", entityType: "Customer", entityId: existing.id, before: { status: existing.status }, after: { status: input.status } },
         tx,
       );
+      await publishCustomerStatusEvent(tx, existing.id, existing.status, event.id, ctx.user.id);
     });
     return { ok: true as const };
   }),

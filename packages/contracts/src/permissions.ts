@@ -31,9 +31,13 @@ export const PERMISSIONS = {
   "documents.manage": "Upload, replace and archive customer documents",
   "documents.verify": "Verify or reject documents uploaded by someone else",
   "documents.dispose": "Permanently delete document files that are past their retention date",
+  "notifications.manage": "See notification delivery failures for everyone and retry them",
   "reports.read": "View reports",
   "settings.manage": "Change institution settings, lead sources, pipeline stages and tags",
   "audit.read": "View the audit log",
+  "workflows.read": "View automation workflows and their run history",
+  "workflows.manage": "Create and edit workflows, submit them for approval, pause, resume, archive and retry runs",
+  "workflows.approve": "Approve or reject workflows submitted by someone else",
   "integrations.manage": "View and retry LMS integration events and customer links",
 } as const;
 

@@ -29,11 +29,13 @@ import {
 } from "@mfcrm/contracts";
 import { permissionProcedure, protectedProcedure, router } from "../../trpc/trpc.js";
 import type { SessionUser } from "../../trpc/context.js";
+import { notify } from "../notifications/notifications.service.js";
+import { publishLeadEvent } from "../workflows/events.js";
 import { audit } from "../../lib/audit.js";
 import { ATTRIBUTABLE_STATUSES, attributableCampaignOptions, findLinkableCampaign, recentCampaignMessage } from "./campaign-link.js";
 import { branchScope, found } from "../../lib/scope.js";
 import { fullName, generateReference, money, normalizeEmail, normalizePhone, page, withUniqueRetry } from "../../lib/records.js";
-import { assertOwner, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "../customers/customers.service.js";
+import { assertLeadOwnerAccess, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "../customers/customers.service.js";
 import { createOpportunity, findActiveService } from "../opportunities/opportunities.service.js";
 import { getJourneyChecklists, getPipelineStages } from "../settings/settings.service.js";
 import { cancelFollowUpTask, syncFollowUpTask } from "./followups.js";
@@ -46,6 +48,21 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 const CLOSED = ["CONVERTED", "DISQUALIFIED", "LOST"] as const;
 const phaseIndex = (p: LeadJourneyPhase) => LEAD_JOURNEY_PHASES.indexOf(p);
+
+/** Tells the lead's new owner (not when they assigned it to themselves). Runs inside the change's transaction. */
+function notifyLeadOwner(tx: Prisma.TransactionClient, actor: SessionUser, lead: { id: string; reference: string; ownerId: string | null }, eventId: string, reason?: string | null) {
+  return notify(tx, {
+    organizationId: actor.organizationId,
+    type: "lead.assigned",
+    userIds: [lead.ownerId],
+    actorUserId: actor.id,
+    title: `Lead ${lead.reference} assigned to you`,
+    body: `From ${actor.firstName} ${actor.lastName}${reason ? ` — ${reason}` : ""}`,
+    actionUrl: `/leads/${lead.id}`,
+    entity: { type: "Lead", id: lead.id },
+    eventKey: eventId,
+  });
+}
 
 async function scopedLead(db: Db, user: SessionUser, id: string) {
   return found(await db.lead.findFirst({ where: { id, deletedAt: null, ...branchScope(user) }, include: { service: true } }), "Lead");
@@ -360,7 +377,7 @@ export const leadsRouter = router({
   /** Creating a lead is the Capture phase. */
   create: manage.input(leadCreateSchema).mutation(async ({ ctx, input }) => {
     const branchId = await resolveBranch(ctx.prisma, ctx.user, input.branchId);
-    await assertOwner(ctx.prisma, ctx.user, input.ownerId);
+    await assertLeadOwnerAccess(ctx.prisma, ctx.user.organizationId, input.ownerId, branchId);
     await assertSource(ctx.prisma, ctx.user, input.sourceId);
     const service = await findActiveService(ctx.prisma, ctx.user, input.serviceId);
     const { details: serviceDetails } = applyServiceDetails(service, {}, input.serviceDetails, "CAPTURE");
@@ -405,7 +422,7 @@ export const leadsRouter = router({
         await tx.leadAssignment.create({
           data: { organizationId: ctx.user.organizationId, leadId: created.id, assignedToId: ownerId, assignedById: ctx.user.id, reason: "Initial owner" },
         });
-        await audit(
+        const event = await audit(
           ctx,
           {
             action: "lead.created",
@@ -416,6 +433,8 @@ export const leadsRouter = router({
           },
           tx,
         );
+        await notifyLeadOwner(tx, ctx.user, { id: created.id, reference: created.reference, ownerId }, event.id);
+        await publishLeadEvent(tx, "lead.created", created.id, event.id, ctx.user.id);
         return created;
       }),
     );
@@ -737,7 +756,7 @@ export const leadsRouter = router({
 
   assign: manage.input(leadAssignSchema).mutation(async ({ ctx, input }) => {
     const existing = await scopedLead(ctx.prisma, ctx.user, input.id);
-    await assertOwner(ctx.prisma, ctx.user, input.ownerId);
+    await assertLeadOwnerAccess(ctx.prisma, ctx.user.organizationId, input.ownerId, existing.branchId);
     if (existing.ownerId === input.ownerId) return { ok: true as const };
     const now = new Date();
     await ctx.prisma.$transaction(async (tx) => {
@@ -753,7 +772,7 @@ export const leadsRouter = router({
         },
       });
       await tx.lead.update({ where: { id: existing.id }, data: { ownerId: input.ownerId } });
-      await audit(
+      const event = await audit(
         ctx,
         {
           action: "lead.assigned",
@@ -765,6 +784,8 @@ export const leadsRouter = router({
         },
         tx,
       );
+      await notifyLeadOwner(tx, ctx.user, { id: existing.id, reference: existing.reference, ownerId: input.ownerId }, event.id, input.reason);
+      await publishLeadEvent(tx, "lead.assigned", existing.id, event.id, ctx.user.id);
     });
     return { ok: true as const };
   }),

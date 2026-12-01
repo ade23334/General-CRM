@@ -214,3 +214,145 @@ Definitions used across reports:
 - **Delivery rate** = delivered (`DELIVERED`, `READ`) ÷ sent (`SENT`, `DELIVERED`, `READ`), outbound only.
 - **Resolved on time** = tickets resolved in the period with `resolvedAt <= dueAt` ÷ tickets resolved in
   the period that had a deadline.
+
+---
+
+## 4. Notifications
+
+All in schema `core`. Types, channels and defaults are in `packages/contracts/src/notifications.ts`.
+
+### Notification — `core."Notification"`
+
+| Field | Type | Null | Meaning and rules |
+|---|---|---|---|
+| `id` | uuid | no | |
+| `organizationId` | uuid → Organization | no | |
+| `userId` | uuid → User | no | Recipient. Users only ever read their own. |
+| `type` | text | no | Type code, e.g. `ticket.escalated` (default `system.message` for older rows). |
+| `dedupeKey` | text | yes | `<type>:<eventKey>`. **Unique per user**: the same event never notifies the same person twice. |
+| `title` | text | no | ≤ 200 chars. Also the SMS text, so never customer names or identity numbers. |
+| `body` | text | no | ≤ 2,000 chars. Shown in the CRM only. |
+| `actionUrl` | text | yes | App path opened from the notification, e.g. `/support/<id>`. |
+| `entityType`, `entityId` | text | yes | The record it is about. |
+| `inApp` | bool | no | false when the user turned in-app off for this type but still gets SMS (the row then exists only as the SMS's parent). |
+| `readAt` | timestamptz | yes | Set by mark-read. Unread = `inApp AND readAt IS NULL`. |
+| `channel`, `sentAt` | | | Legacy columns, unused (`channel` is always `IN_APP`). |
+| `createdAt` | timestamptz | no | |
+
+Indexes: `(userId, dedupeKey)` unique; `(userId, inApp, createdAt)`; `(organizationId, userId, readAt, createdAt)`.
+
+### NotificationPreference — `core."NotificationPreference"`
+
+One row per user, type and channel the user has changed; no row = the type's default.
+`(userId, type, channel)` unique. `channel` is `IN_APP` or `SMS` (`EMAIL` reserved). Types marked
+`inAppRequired` (`ticket.escalated`) ignore an in-app "off".
+
+### NotificationDelivery — `core."NotificationDelivery"`
+
+| Field | Type | Null | Meaning and rules |
+|---|---|---|---|
+| `notificationId` | uuid → Notification | no | `(notificationId, channel)` **unique**: one delivery per channel. |
+| `channel` | NotificationChannel | no | `SMS` today. |
+| `status` | NotificationDeliveryStatus | no | `PENDING` → `SENDING` → `SENT`; or back to `PENDING` with a later `nextAttemptAt` after a transient error; `FAILED` after 5 attempts or a permanent provider error; `SKIPPED` when not sendable (user inactive, SMS turned off, no valid number, number opted out). |
+| `attempts` | int | no | Tries so far. |
+| `nextAttemptAt` | timestamptz | yes | Due time while `PENDING`; lease end while `SENDING`; null when final. |
+| `destination` | text | yes | Masked number, e.g. `26097***4567`. The full number is read from `User.phone` at send time and never stored here. |
+| `lastError` | text | yes | Last error, or why it was skipped. |
+| `provider`, `providerMessageId`, `sentAt` | | yes | From the SMS provider. |
+
+### NotificationDeliveryAttempt — `core."NotificationDeliveryAttempt"`
+
+Append-only log of tries: `deliveryId`, `attemptNumber` (unique per delivery), `outcome` (`SENT`, `ERROR`
+= will retry, `FAILED`, `SKIPPED`), `provider`, `error`, `startedAt`, `finishedAt`.
+
+### Notification types
+
+| Type | Sent to | Trigger | Default |
+|---|---|---|---|
+| `task.assigned` | assignee | task created for, or reassigned to, someone else | in-app |
+| `task.reminder` | assignee | task `reminderAt` reached (open tasks) | in-app |
+| `lead.assigned` | new owner | lead created for, or assigned to, someone else | in-app |
+| `ticket.assigned` | assignee | ticket logged for, or assigned to, someone else | in-app |
+| `ticket.escalated` | new assignee | escalation | in-app (required) + SMS |
+| `ticket.overdue` | assignee | open ticket passes `dueAt` | in-app |
+| `document.rejected` | uploader | rejected or resubmission requested | in-app |
+| `document.expiring` | uploader | live document within 30 days of `expiresAt` | in-app |
+
+### Audit actions
+
+`notification.preferences_updated` (entity User; after: list of changes), `notification.delivery_failed`
+(entity NotificationDelivery, WARNING), `notification.delivery_retried`. Marking read is not audited.
+
+### Permissions
+
+Viewing, marking and preferences need only a signed-in user (own records only).
+`notifications.manage` (**new**, head office administrators): see all deliveries and retry them.
+
+---
+
+## 5. Workflows and automation
+
+Schema `crm`. Triggers, fields, operators and actions are catalogued in `packages/contracts/src/workflows.ts`.
+
+### WorkflowDefinition — one row per version
+
+| Field | Meaning and rules |
+|---|---|
+| `familyId` | Shared by all versions of a workflow (= id of version 1). `(familyId, version)` unique. |
+| `version` | 1, 2, … A new version is a copy started from a live/archived one. |
+| `name`, `description` | |
+| `triggerEvent` | Trigger code, e.g. `lead.created`. |
+| `conditions` | JSON `WorkflowCondition[]` `{ field, op, value }`; all must match. Validated against the trigger's fields. |
+| `actions` | JSON `WorkflowAction[]` (1–5), run in order. Types: `notify_users`, `create_task`, `assign_owner`, `send_sms`. |
+| `status` | `DRAFT` (editable) → `PENDING_APPROVAL` → `ACTIVE` ⇄ `PAUSED` → `ARCHIVED`. Content is frozen after submission. At most one ACTIVE/PAUSED version per family (approval archives the previous one). |
+| `createdById`, `updatedById`, `editorIds[]` | Everyone who created or edited this version. None of them may approve or reject it. |
+| `submittedById/At`, `approvedById/At`, `rejectedById/At`, `rejectionReason` | Approval state. Rejection returns the version to `DRAFT` with the reason. |
+| `activatedAt`, `pausedAt`, `archivedAt` | Lifecycle timestamps. |
+
+### BusinessEvent — outbox
+
+| Field | Meaning and rules |
+|---|---|
+| `type`, `entityType`, `entityId` | e.g. `lead.created` / `Lead` / id. |
+| `dedupeKey` | `<type>:<eventKey>` (normally the audit event id). `(organizationId, dedupeKey)` **unique**. |
+| `actorUserId` | Who caused it (null for system). |
+| `payload` | `{ reference, fields: {…}, refs: { ownerId, customerId, leadId, branchId } }`. No phone or identity numbers. |
+| `status`, `attempts`, `nextAttemptAt`, `error`, `processedAt` | `PENDING` → `PROCESSED`; `FAILED` after 5 failed tries (listed on the Runs page). |
+
+### WorkflowExecution — one run
+
+| Field | Meaning and rules |
+|---|---|
+| `workflowId` | The **version** that ran. `(workflowId, eventId)` **unique**: an event runs a version once. |
+| `eventId` | The BusinessEvent that started it. |
+| `status` | `PENDING` (waiting or waiting to retry) → `RUNNING` (claimed, `nextAttemptAt` = lease end) → `SUCCEEDED` / `SKIPPED` (conditions not met) / `FAILED` / `CANCELLED` (workflow paused or archived first). |
+| `triggerReference`, `input` | Readable record reference; the payload evaluated. |
+| `output.conditions` | `{ matched, results: [{ field, op, value, actual, matched }] }`, stored once. |
+| `attempts`, `nextAttemptAt`, `error` | Worker passes; next try; last error. |
+| `manualRetries`, `initiatedById` | Retries by hand and who did the last one. |
+| `startedAt`, `finishedAt` | |
+
+### WorkflowStep and WorkflowStepAttempt
+
+`WorkflowStep`: one per action (`position`, `type`), `status` `PENDING`/`SUCCEEDED`/`SKIPPED`/`FAILED`,
+`attempts`, `lastError`, `output` (e.g. `{ taskId, reference }`, `{ messageId }`, `{ reason }` when skipped).
+`(executionId, position)` unique. `WorkflowStepAttempt`: append-only, one per try (`attemptNumber`,
+`outcome` `SUCCEEDED`/`SKIPPED`/`ERROR`/`FAILED`, `error`, times).
+
+### Audit actions
+
+On `WorkflowDefinition`: `workflow.created`, `.updated`, `.version_created`, `.submitted`, `.withdrawn`,
+`.approved`, `.rejected`, `.paused` (WARNING), `.resumed`, `.archived`. On runs: `workflow.run_failed`
+(WARNING), `workflow.run_retried`. On the affected record: `workflow.task_created`, `.lead_assigned`,
+`.ticket_assigned`, `.sms_queued` (metadata: workflow, version, run).
+
+### Permissions (new)
+
+| Code | Meaning | Default |
+|---|---|---|
+| `workflows.read` | View workflows, runs and events | Head office administrators |
+| `workflows.manage` | Create, edit, submit, withdraw, pause, resume, archive, retry runs | Head office administrators |
+| `workflows.approve` | Approve or reject versions someone else made | Head office administrators |
+
+Holding both `manage` and `approve` is allowed; maker-checker is enforced per version by identity, so at
+least two people with `workflows.approve` (or one maker and one checker) are needed to activate anything.

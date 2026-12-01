@@ -19,7 +19,7 @@ exist; API and screens still to build), **Planned**.
  Express app (apps/api)                                            Object storage (S3)   │
    ├─ /api/trpc/*        tRPC procedures (all business APIs)       ClamAV (virus scan)   │
    ├─ /api/branding/*    public brand images                                             │
-   ├─ /api/documents     multipart upload            (Foundation)                        │
+   ├─ /api/documents     multipart upload            (Built)                             │
    ├─ /integrations/lms/webhook        ◄──────────────────────────────────────────────────┘
    ├─ /integrations/omnichannel/*      provider callbacks
    └─ background loop: dispatcher (messages, bulk sends, document scans)
@@ -34,7 +34,7 @@ exist; API and screens still to build), **Planned**.
 - **One API, two kinds of route.** Business operations are tRPC procedures under `/api/trpc`; their input is
   validated with the Zod schemas in `packages/contracts` and their output types flow to the web app through
   `AppRouter`. Plain HTTP routes exist only where tRPC's JSON transport doesn't fit: signed webhooks, provider
-  callbacks, public brand images and (Foundation) file uploads.
+  callbacks, public brand images and document file uploads.
 - **Business rules live on the server.** The web app hides buttons a user can't use, but every procedure
   re-checks permission, branch access and state.
 
@@ -68,13 +68,13 @@ exist; API and screens still to build), **Planned**.
 | 6 | Omnichannel | `/omnichannel` | Built | Conversation, CommunicationMessage, templates, consents, broadcasts | Customers, leads |
 | 7 | Campaigns | `/campaigns` | Built | Campaign, CampaignRecipient | Leads, opportunities, messages |
 | 8 | **Support** | `/support` | **Built** | SupportTicket, TicketComment | Customers, conversations, messages |
-| 9 | **Documents** | `/documents` | **Foundation** | CustomerDocument + files in object storage | Customers, leads, tickets |
+| 9 | **Documents** | `/documents` | **Built** | CustomerDocument + files in object storage | Customers, leads, tickets |
 | 10 | LMS integration | `/integrations` | Built | LmsCustomerLink, LmsLoanSnapshot, IntegrationEvent | — |
 | 11 | Branches | `/branches` | Built | Branch, Department | — |
 | 12 | **Reports** | `/reports` | **Built** | nothing (read-only) | Every module above |
 | 13 | Users & roles | `/users` | Built | User, roles, permissions | — |
-| 14 | Workflows | — | Planned | WorkflowDefinition, WorkflowExecution | — |
-| 15 | Notifications | header bell | Planned | Notification | — |
+| 14 | Workflows (Automation) | `/workflows` | **Built** | WorkflowDefinition (versions), WorkflowExecution, WorkflowStep(+Attempt), BusinessEvent | Leads, Support, Customers, Documents publish events; actions use Tasks, Notifications, Omnichannel |
+| 15 | Notifications | header bell, `/notifications` | **Built** | Notification, NotificationPreference, NotificationDelivery(+Attempt) | Tasks, Leads, Support, Documents call `notify()` |
 | 16 | Settings | `/settings` | Built | SystemSetting, LookupValue, Service, LeadSource, Tag | — |
 | 17 | Audit log | `/audit` | Built | AuditEvent (append-only) | — |
 
@@ -132,7 +132,7 @@ exist; API and screens still to build), **Planned**.
 - **Retention (first release)**: tickets and notes are kept; there is no deletion. Ticket history is read
   from the audit log.
 
-### 3.3 Documents (Foundation)
+### 3.3 Documents (Built)
 
 First-release requirements, agreed 1 Dec 2026:
 
@@ -175,7 +175,7 @@ new code to the roles that list it.
 4. After the commit, `notifyCustomer()` queues an SMS through `queueMessage()`; the dispatcher sends it.
    The outcome is audited. A failed or skipped SMS never fails the ticket.
 
-### 4.2 Document upload → scan → verify (to build)
+### 4.2 Document upload → scan → verify
 
 1. `POST /api/documents` (multipart: `file`, `meta`). Session, same-origin and `documents.manage` are
    checked; the linked record must be in scope.
@@ -199,10 +199,88 @@ new code to the roles that list it.
 - **Dispatcher** (`apps/api/src/modules/omnichannel/dispatcher.ts`): one loop per API instance, started in
   `server.ts` (disable with `OMNI_DISPATCHER=off`). It sends queued messages; rows are claimed with
   `FOR UPDATE SKIP LOCKED` and a lease, so several instances are safe. Other modules add periodic work with
-  `registerDispatcherTask()` (bulk sends today; document scans and the daily document task to come).
+  `registerDispatcherTask()` (bulk sends; workflow events and runs (§4.5); notification scans and SMS deliveries (§4.4); document scans; the hourly document housekeeping that marks expired documents and starts retention for ended relationships).
 - **LMS webhook** (`/integrations/lms/webhook`): HMAC-SHA256 signed (`LMS_WEBHOOK_SECRET`, 5-minute clock
   window), stored as an `IntegrationEvent`, processed idempotently, retried when the customer isn't linked
   yet. Older data never overwrites newer (`sourceUpdatedAt`).
+
+### 4.4 Notifications
+
+Built 1 Dec 2026. Code: `apps/api/src/modules/notifications/`, contracts `packages/contracts/src/notifications.ts`.
+
+1. **Event.** A module calls `notify(tx, { type, userIds, title, body, actionUrl, entity, eventKey, actorUserId })`
+   with the **transaction client of the business change**, so the notification commits with the change or
+   not at all. `eventKey` is the id of the audit event the change wrote (scheduled events use
+   `<recordId>:<trigger date>`).
+2. **Recipients.** Blanks, duplicates and the actor are dropped; inactive users are skipped. Each user's
+   preference for the type (or the type's default) decides in-app and SMS.
+3. **Idempotency.** `Notification.dedupeKey = "<type>:<eventKey>"` is unique per user and inserted with
+   `ON CONFLICT DO NOTHING` (doesn't abort the caller's transaction); `NotificationDelivery` is unique per
+   (notification, channel). A repeated event creates nothing.
+4. **Delivery.** SMS copies are `NotificationDelivery` rows (`PENDING`). The dispatcher task `notifications`
+   claims due rows with `FOR UPDATE SKIP LOCKED` and a 2-minute lease (`SENDING`), re-checks the user is
+   active, SMS is still wanted, the profile has a valid number and that number hasn't opted out (`ChannelConsent`),
+   then sends through the existing SMS provider (`omnichannel/providers.ts`). Each try is a
+   `NotificationDeliveryAttempt` row.
+5. **Retries.** Transient errors retry after 1, 2, 4, 8 minutes; the 5th failure, or any permanent provider
+   error, sets `FAILED` and writes audit `notification.delivery_failed` (WARNING). A worker that dies
+   mid-send loses its lease and the row is taken over. Delivery is at-least-once: a crash after the
+   provider accepted the SMS but before the row was updated can send it twice.
+6. **Visibility.** Users see the SMS state on each notification; holders of `notifications.manage` see all
+   deliveries by status (Notifications → Delivery status) and can retry a failed or skipped one once
+   (audited `notification.delivery_retried`).
+7. **Scheduled events** (every minute): task reminders that came due in the last 24 h, open tickets past
+   their deadline in the last 7 days, and live documents expiring within 30 days.
+
+SMS text is `"<Brand> CRM: <title>. <link>"`. Titles never contain customer names or identity numbers;
+details (the body) are shown only in the CRM.
+
+### 4.5 Workflows and automation
+
+Built 1 Dec 2026. Code: `apps/api/src/modules/workflows/` (`events.ts`, `engine.ts`, `workflows.router.ts`,
+`worker.ts`); contracts `packages/contracts/src/workflows.ts`; screens `/workflows` (menu: Administration → Automation).
+
+**Trace: trigger → outcome.**
+
+1. **Event (outbox).** A module calls a publisher (`publishLeadEvent`, `publishTicketEvent`,
+   `publishCustomerStatusEvent`, `publishDocumentRejectedEvent`, all over `publishEvent`) with the
+   **transaction client of the change** and the change's audit event id as `eventKey`. One `BusinessEvent`
+   row is written with the same commit; `(organizationId, dedupeKey)` is unique, so a repeat is ignored.
+   Published today: `lead.created`, `lead.assigned`, `ticket.created`, `ticket.escalated`,
+   `customer.status_changed`, `document.rejected`. The payload holds names and flags for conditions, plus
+   ids for actions — never phone or identity numbers.
+2. **Runs.** The dispatcher task `workflows` claims PENDING events (`FOR UPDATE SKIP LOCKED`, 1-minute lease)
+   and, in one transaction, creates a `WorkflowExecution` (+ one `WorkflowStep` per action) for every
+   **ACTIVE** version with that trigger, then marks the event PROCESSED. `(workflowId, eventId)` is unique,
+   so re-processing adds nothing. An event that keeps failing (5 tries) is FAILED and shown on the Runs page.
+3. **Conditions** are evaluated once against the event payload (all must match) and stored on the run
+   (`output.conditions`, each with the actual value). No match → run SKIPPED, no action taken.
+4. **Steps** run in order. Each step's effect and its `SUCCEEDED`/`SKIPPED` mark are written in **one
+   transaction** (a SAVEPOINT when already inside one), so a crash or retry can never repeat a finished step
+   and a half-done step leaves nothing behind. Anything a step creates elsewhere (notifications) uses
+   `<runId>:<position>` as its idempotency key. Each try is a `WorkflowStepAttempt` row.
+5. **Retries.** A transient error puts the run back to PENDING after 1, 2, 4 min; on the 3rd failure
+   (`WORKFLOW_MAX_ATTEMPTS`), or at once for a `PermanentActionError` (record gone, chosen user inactive,
+   wrong action for the record), the run is FAILED, audited `workflow.run_failed` (WARNING) and the
+   submitter notified (`workflow.run_failed`). A worker that dies mid-run loses its 2-minute lease and the
+   run is resumed from its first unfinished step. Someone with `workflows.manage` can **Retry now** a FAILED
+   or CANCELLED run of an active workflow: one immediate pass from the first unfinished step (audited
+   `workflow.run_retried`).
+6. **Actions** (`ACTION_HANDLERS`): notify staff (`workflow.alert` notification), create a task, assign the
+   lead/ticket to a person, text the customer (through the existing SMS queue; opted-out numbers and missing
+   numbers are SKIPPED with the reason). Each effect is audited `workflow.<effect>` with the workflow, version
+   and run in its metadata. Actions don't publish events, so workflows can't trigger each other in loops.
+
+**Lifecycle and maker-checker.** A workflow is a family of version rows (`familyId`, `version`):
+`DRAFT → PENDING_APPROVAL → ACTIVE ⇄ PAUSED → ARCHIVED`. Only drafts can be edited; editing a live workflow
+means **Edit as new version** (v+1 draft) while the live version keeps running. Submitting needs
+`workflows.manage` and at least one other person who can approve (they are notified). Approving or
+rejecting needs `workflows.approve` **and** that the checker is not the creator, an editor (`editorIds`) or
+the submitter of that version — enforced on the server, regardless of permissions. Approval activates the
+version and archives the previous live one in the same transaction. Pausing (with a reason) is immediate
+and needs no approval — stopping automation should never wait; runs already queued are CANCELLED. Resume
+restarts the same approved content. Every change and decision is an audit event on the version and shown
+as its history.
 
 ## 5. Storage
 
@@ -223,7 +301,7 @@ Settings stored as `SystemSetting` rows (key → JSON value, one per organizatio
 | `lead.journey.checklists`, `lead.journey.retired_checklist_ids` | Settings | journey checklists |
 | `omnichannel.bulk_approval_threshold` | Omnichannel | recipients above which bulk sends need approval |
 | `support.sla_hours` | Support | `{ CRITICAL, HIGH, NORMAL, LOW }` hours |
-| `documents.retention_years` | Documents | integer, default 10 (Foundation) |
+| `documents.retention_years` | Documents | integer, default 10 |
 
 Admin-editable lists are `LookupValue` rows by `listKey`: `LOSS_REASON`, `DISQUALIFY_REASON`,
 `CONTACT_RELATIONSHIP`, `ADDRESS_TYPE`, `LOAN_PURPOSE`, `TICKET_CATEGORY`, `DOCUMENT_TYPE`. Records store
@@ -244,19 +322,31 @@ the chosen label, so renaming or retiring a value doesn't change history.
 | LMS | in (webhook) | `LMS_WEBHOOK_SECRET`, `LMS_ORGANIZATION_CODE` | signed test payload script |
 | SMS (Africa's Talking) | out + delivery callbacks | `COMMS_SMS_PROVIDER`, `AT_*`, `OMNI_WEBHOOK_TOKEN` | `sandbox` simulates send and delivery |
 | WhatsApp (Meta Cloud API) | out + callbacks | `COMMS_WHATSAPP_PROVIDER`, `WHATSAPP_*` | `sandbox` |
-| Object storage | out | `STORAGE_DRIVER` (`local`/`s3`), `STORAGE_LOCAL_DIR`, `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Foundation) | `local` folder, git-ignored |
-| Virus scanning (ClamAV) | out | `DOCUMENT_SCANNER` (`sandbox`/`clamav`), `CLAMAV_HOST`, `CLAMAV_PORT` (default 3310) (Foundation) | `sandbox` treats the EICAR test string as infected, everything else clean |
+| Object storage | out | `STORAGE_DRIVER` (`local`/`s3`), `STORAGE_LOCAL_DIR`, `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `local` folder, git-ignored |
+| Virus scanning (ClamAV) | out | `DOCUMENT_SCANNER` (`sandbox`/`clamav`), `CLAMAV_HOST`, `CLAMAV_PORT` (default 3310) | `sandbox` treats the EICAR test string as infected, everything else clean |
 
 Sandbox providers are refused when `NODE_ENV=production`.
 
 ## 7. Open items
 
-- **Storage provider** for production documents is not chosen yet (decide before go-live).
+- **Storage provider** for production documents is not chosen yet (decide before go-live). The `s3` driver
+  (AWS Signature V4, no SDK) is written but has not been run against a real bucket; test it once the
+  provider is chosen. Likewise the `clamav` scanner needs a ClamAV daemon to test against.
 - **Database ahead of the code**: the shared development database has three migrations
   (`20261102090000_credit_checks`, `20261116090000_forecasts`, `20261116120000_marketing`) that are not in
-  this repository. Merge them before applying `20261201090000_documents_foundation`; never run
-  `prisma migrate dev` against the shared database while they differ (it offers to reset it).
-- Notifications (in-app reminders for expiring documents and overdue tickets) wait for the Notifications
-  module.
+  this repository. `20261201090000_documents_foundation` was applied with `prisma migrate deploy` on
+  1 Dec 2026 (additive only). Never run `prisma migrate dev` against the shared database while the
+  histories differ (it offers to reset it).
+- **Credit-check documents**: the one existing document row (from the credit-check work, not in this
+  repository) uses a different storage key format (`orgs/<org>/docs/…`), so the Documents scanner can't
+  read it and marks its scan FAILED. When the credit-check code is merged, it should store files through
+  `modules/documents/storage.ts`.
+- **Email notifications** are listed in preferences as "not available yet": there is no email provider.
+  Adding one means a new channel in the delivery worker; the preference and delivery tables already
+  accept `EMAIL`.
+- **Staff mobile numbers**: SMS notifications use `User.phone`; users without one see "SMS can't reach
+  you". Users can't edit their own number yet (an administrator does it in Users & roles).
+- More notification types (campaign/bulk-send approvals, LMS arrears alerts, verification requests to
+  checkers) can be added by defining the type in `NOTIFICATION_TYPES` and calling `notify()`.
 - Support deadlines use calendar hours; business-hours deadlines would need working hours and holidays in
   Settings.

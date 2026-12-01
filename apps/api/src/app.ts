@@ -10,6 +10,7 @@ import { prisma } from "./lib/prisma.js";
 import { lmsWebhookRouter } from "./modules/lms-integration/webhook.js";
 import { omnichannelWebhookRouter } from "./modules/omnichannel/webhooks.js";
 import { brandImagesRouter } from "./modules/settings/brand-images.js";
+import { documentsHttpRouter } from "./modules/documents/upload.js";
 import { appRouter } from "./trpc/router.js";
 import { createContext } from "./trpc/context.js";
 
@@ -34,6 +35,8 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/branding", brandImagesRouter);
+// Document upload (multipart) and development-storage downloads; see docs/api-contracts.md §4.1 and §4.3.
+app.use("/api/documents", documentsHttpRouter);
 
 app.use(
   "/api/trpc",

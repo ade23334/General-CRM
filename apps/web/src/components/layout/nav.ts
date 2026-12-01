@@ -14,6 +14,7 @@ import {
   SquareCheckBig,
   UserPlus,
   Users,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -56,6 +57,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { label: "Users & roles", path: "/users", permission: "users.read", icon: ShieldCheck },
       { label: "Branches", path: "/branches", permission: "branches.manage", icon: Building2 },
+      { label: "Automation", path: "/workflows", permission: "workflows.read", icon: Workflow },
       { label: "Audit log", path: "/audit", permission: "audit.read", icon: ScrollText },
       { label: "LMS integration", path: "/integrations", permission: "integrations.manage", icon: Cable },
       { label: "Settings", path: "/settings", permission: "settings.manage", icon: Settings },

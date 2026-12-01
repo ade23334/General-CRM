@@ -8,6 +8,7 @@ import { formatDateTime, toDateInput } from "@/lib/format";
 import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import DocumentsPanel from "@/features/documents/DocumentsPanel";
 import { FormErrorNotice, formError } from "@/features/settings/shared";
 import { DueText, PRIORITY_LABELS, PriorityBadge, sourceLabel, StatusBadge, useInvalidateSupport, type TicketDetailData } from "./shared";
 
@@ -154,6 +155,8 @@ export default function TicketDetail() {
           <Card title="Request">
             <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink">{t.description}</p>
           </Card>
+
+          <DocumentsPanel owner={{ kind: "ticket", id: t.id, name: `${t.reference} · ${t.subject}` }} description="Evidence for this ticket, e.g. a payment receipt or a complaint letter." />
 
           <Card title="Notes & history">
             <ol className="space-y-4">

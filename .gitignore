@@ -10,4 +10,4 @@ coverage/
 .vite/
 
 # Local document storage (development)
-/storage/
+storage/

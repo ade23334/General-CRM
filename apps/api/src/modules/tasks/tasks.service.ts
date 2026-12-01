@@ -6,6 +6,7 @@ import { generateReference } from "../../lib/records.js";
 import { branchScope, canSeeAllBranches, found } from "../../lib/scope.js";
 import type { Context, SessionUser } from "../../trpc/context.js";
 import { customerName, leadName } from "../opportunities/opportunities.service.js";
+import { notify } from "../notifications/notifications.service.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type AuditCtx = Pick<Context, "req" | "correlationId" | "prisma"> & { user: SessionUser };
@@ -89,6 +90,26 @@ export async function resolveTaskBranch(
   return link.assigneeBranchId ?? null;
 }
 
+/** Tells the assignee about a task someone else gave them (no-op when they assigned it to themselves). */
+export function notifyTaskAssignee(
+  tx: Prisma.TransactionClient,
+  actor: SessionUser,
+  task: { id: string; reference: string; title: string; assignedToId: string | null },
+  eventId: string,
+) {
+  return notify(tx, {
+    organizationId: actor.organizationId,
+    type: "task.assigned",
+    userIds: [task.assignedToId],
+    actorUserId: actor.id,
+    title: `Task ${task.reference} assigned to you`,
+    body: `${task.title} — from ${actor.firstName} ${actor.lastName}`.trim(),
+    actionUrl: `/tasks?task=${task.id}`,
+    entity: { type: "Task", id: task.id },
+    eventKey: eventId,
+  });
+}
+
 /**
  * Creates a task (validated, scoped and audited). Call inside a transaction when other writes depend on it,
  * e.g. the lead journey auto-creating a follow-up task.
@@ -117,7 +138,7 @@ export async function createTask(tx: Prisma.TransactionClient, ctx: AuditCtx, in
       recurrence: input.recurrence,
     },
   });
-  await audit(
+  const event = await audit(
     ctx,
     {
       action: "task.created",
@@ -127,6 +148,7 @@ export async function createTask(tx: Prisma.TransactionClient, ctx: AuditCtx, in
     },
     tx,
   );
+  await notifyTaskAssignee(tx, ctx.user, task, event.id);
   return task;
 }
 

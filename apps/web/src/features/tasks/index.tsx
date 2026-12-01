@@ -7,6 +7,7 @@ import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import TaskCalendar from "./TaskCalendar";
+import TaskDetailModal from "./TaskDetailModal";
 import TaskFormModal from "./TaskFormModal";
 import TaskList from "./TaskList";
 
@@ -16,6 +17,7 @@ export default function TasksPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "calendar" ? "calendar" : "list";
   const [creating, setCreating] = useState(false);
+  const openTask = params.get("task");
   const counts = useQuery({ ...trpc.tasks.counts.queryOptions(), refetchInterval: 60_000 });
 
   const summary = counts.data
@@ -56,6 +58,17 @@ export default function TasksPage() {
       />
       {view === "list" ? <TaskList /> : <TaskCalendar />}
       {creating && <TaskFormModal onClose={() => setCreating(false)} />}
+      {/* Opened from a notification link: /tasks?task=<id> */}
+      {openTask && (
+        <TaskDetailModal
+          taskId={openTask}
+          onClose={() => {
+            const next = new URLSearchParams(params);
+            next.delete("task");
+            setParams(next, { replace: true });
+          }}
+        />
+      )}
     </div>
   );
 }

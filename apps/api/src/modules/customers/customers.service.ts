@@ -4,6 +4,7 @@ import type { SessionUser } from "../../trpc/context.js";
 import { TRPCError } from "@trpc/server";
 import { assertBranchAccess, canSeeAllBranches } from "../../lib/scope.js";
 import { fullName } from "../../lib/records.js";
+import { computeEffectivePermissions, grantedCodes, permissionSourcesInclude } from "../auth/permissions.js";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -107,6 +108,59 @@ export async function assertOwner(db: Db, user: SessionUser, ownerId: string | u
   if (!ownerId) return;
   const owner = await db.user.findFirst({ where: { id: ownerId, organizationId: user.organizationId, status: "ACTIVE", deletedAt: null } });
   if (!owner) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active user as the owner." });
+}
+
+export function canUserReadLeadInBranch(
+  user: { branchId: string | null; branchAccess: { branchId: string }[]; permissions: string[] },
+  branchId: string,
+) {
+  return (
+    user.permissions.includes("leads.read") &&
+    (user.permissions.includes("data.all_branches") || user.branchId === branchId || user.branchAccess.some((b) => b.branchId === branchId))
+  );
+}
+
+export async function userCanReadLeadInBranch(db: Db, organizationId: string, userId: string, branchId: string) {
+  const user = await db.user.findFirst({
+    where: { id: userId, organizationId, status: "ACTIVE", deletedAt: null },
+    include: {
+      ...permissionSourcesInclude(),
+      branchAccess: { select: { branchId: true } },
+    },
+  });
+  if (!user) return false;
+  return canUserReadLeadInBranch(
+    {
+      branchId: user.branchId,
+      branchAccess: user.branchAccess,
+      permissions: grantedCodes(computeEffectivePermissions(user)),
+    },
+    branchId,
+  );
+}
+
+export async function assertLeadOwnerAccess(db: Db, organizationId: string, ownerId: string | undefined, branchId: string) {
+  if (!ownerId) return;
+  const owner = await db.user.findFirst({
+    where: { id: ownerId, organizationId, status: "ACTIVE", deletedAt: null },
+    include: {
+      ...permissionSourcesInclude(),
+      branchAccess: { select: { branchId: true } },
+    },
+  });
+  if (!owner) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active user as the owner." });
+  if (
+    !canUserReadLeadInBranch(
+      {
+        branchId: owner.branchId,
+        branchAccess: owner.branchAccess,
+        permissions: grantedCodes(computeEffectivePermissions(owner)),
+      },
+      branchId,
+    )
+  ) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an owner who can access leads in this branch." });
+  }
 }
 
 /** Resolves the branch for a new record: the requested one (if allowed) or the user's own. */

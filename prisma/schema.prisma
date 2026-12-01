@@ -203,6 +203,16 @@ enum DocumentStatus {
   @@schema("crm")
 }
 
+/// Malware scan of an uploaded file. Only CLEAN files can be downloaded or verified.
+enum DocumentScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+  FAILED
+
+  @@schema("crm")
+}
+
 enum LmsSyncStatus {
   PENDING
   SYNCED
@@ -420,6 +430,7 @@ model Branch {
   tickets       SupportTicket[]
   conversations Conversation[]
   broadcasts    Broadcast[]
+  documents     CustomerDocument[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -492,6 +503,8 @@ model User {
   createdTickets          SupportTicket[]          @relation("TicketCreator")
   ticketComments          TicketComment[]
   uploadedDocuments       CustomerDocument[]
+  verifiedDocuments       CustomerDocument[]       @relation("DocumentVerifier")
+  disposedDocuments       CustomerDocument[]       @relation("DocumentDisposer")
   notifications           Notification[]
   createdWorkflows        WorkflowDefinition[]
   workflowRuns            WorkflowExecution[]
@@ -1209,36 +1222,68 @@ model TicketComment {
   @@schema("crm")
 }
 
+/// A file kept for a customer, lead or support ticket (exactly one of the three). The file itself lives in
+/// private object storage under storageKey; this row is its metadata. See docs/data-dictionary.md.
 model CustomerDocument {
-  id               String         @id @default(uuid()) @db.Uuid
-  organizationId   String         @db.Uuid
-  customerId       String?        @db.Uuid
-  leadId           String?        @db.Uuid
-  ticketId         String?        @db.Uuid
-  uploadedById     String         @db.Uuid
+  id               String             @id @default(uuid()) @db.Uuid
+  organizationId   String             @db.Uuid
+  customerId       String?            @db.Uuid
+  leadId           String?            @db.Uuid
+  ticketId         String?            @db.Uuid
+  /// Branch of the linked customer, lead or ticket, copied at upload for branch-scoped queries.
+  branchId         String?            @db.Uuid
+  uploadedById     String             @db.Uuid
+  /// Document type: a label from the DOCUMENT_TYPE lookup list.
   category         String
+  /// Optional note from the uploader, e.g. "March–May statements".
+  description      String?
   originalFilename String
   storageKey       String
   mimeType         String
   sizeBytes        BigInt
   checksumSha256   String
-  status           DocumentStatus @default(PENDING_VERIFICATION)
-  verifiedById     String?        @db.Uuid
-  verifiedAt       DateTime?      @db.Timestamptz(6)
-  expiresAt        DateTime?      @db.Date
-  version          Int            @default(1)
-  createdAt        DateTime       @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime       @updatedAt @db.Timestamptz(6)
+  status           DocumentStatus     @default(PENDING_VERIFICATION)
+  scanStatus       DocumentScanStatus @default(PENDING)
+  scannedAt        DateTime?          @db.Timestamptz(6)
+  /// Scanner verdict detail, e.g. the signature name of a detected threat. Never file contents.
+  scanDetail       String?
+  verifiedById     String?            @db.Uuid
+  verifiedAt       DateTime?          @db.Timestamptz(6)
+  /// Why it was rejected or needs resubmitting.
+  rejectionReason  String?
+  /// Expiry of the document itself (e.g. a passport); the file becomes EXPIRED after this date.
+  expiresAt        DateTime?          @db.Date
+  version          Int                @default(1)
+  /// The earlier version this upload replaces (that one is archived).
+  replacesId       String?            @unique @db.Uuid
+  archivedAt       DateTime?          @db.Timestamptz(6)
+  /// Keep until this date (set when the customer relationship ends + the retention period); then due for review.
+  retainUntil      DateTime?          @db.Date
+  /// When the file was permanently deleted from storage after retention review. The row stays as a record.
+  disposedAt       DateTime?          @db.Timestamptz(6)
+  disposedById     String?            @db.Uuid
+  createdAt        DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(6)
 
-  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customer     Customer?      @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lead         Lead?          @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  ticket       SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
-  uploadedBy   User           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer     Customer?         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead         Lead?             @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  ticket       SupportTicket?    @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  branch       Branch?           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  uploadedBy   User              @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  verifiedBy   User?             @relation("DocumentVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  disposedBy   User?             @relation("DocumentDisposer", fields: [disposedById], references: [id], onDelete: Restrict)
+  replaces     CustomerDocument? @relation("DocumentVersions", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacedBy   CustomerDocument? @relation("DocumentVersions")
 
   @@unique([organizationId, storageKey])
   @@index([organizationId, customerId, category])
   @@index([organizationId, status, expiresAt])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, leadId])
+  @@index([organizationId, ticketId])
+  @@index([organizationId, scanStatus])
+  @@index([organizationId, retainUntil])
   @@schema("crm")
 }
 

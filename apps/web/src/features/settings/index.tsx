@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { Building, ClipboardCheck, Kanban, ListChecks, Package, Signpost, Tags, type LucideIcon } from "lucide-react";
+import { Building, ClipboardCheck, Kanban, LifeBuoy, ListChecks, Package, Signpost, Tags, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import JourneySection from "./JourneySection";
@@ -9,6 +9,7 @@ import OrganizationSection from "./OrganizationSection";
 import PipelineSection from "./PipelineSection";
 import ServiceDetailPage from "./ServiceDetailPage";
 import ServicesSection from "./ServicesSection";
+import SupportSection from "./SupportSection";
 import TagsSection from "./TagsSection";
 
 interface MenuItem {
@@ -35,6 +36,10 @@ const MENU: { group: string; items: MenuItem[] }[] = [
       { to: "/settings/lists", label: "Dropdown lists", icon: ListChecks },
       { to: "/settings/tags", label: "Tags", icon: Tags },
     ],
+  },
+  {
+    group: "Support",
+    items: [{ to: "/settings/support", label: "Ticket deadlines & categories", icon: LifeBuoy }],
   },
 ];
 
@@ -86,6 +91,7 @@ export default function SettingsModule() {
             <Route path="lists" element={<ListsSection />} />
             <Route path="lists/:listKey" element={<ListsSection />} />
             <Route path="tags" element={<TagsSection />} />
+            <Route path="support" element={<SupportSection />} />
             <Route path="*" element={<Navigate to="/settings" replace />} />
           </Routes>
         </div>

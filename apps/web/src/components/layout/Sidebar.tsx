@@ -34,7 +34,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
         )}
         aria-label="Main navigation"
       >
-        <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-line px-5", collapsed && "lg:justify-center lg:px-0")}>
+        <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-line px-5 short:h-12", collapsed && "lg:justify-center lg:px-0")}>
           {branding.data?.logoUrl ? (
             <img src={branding.data.logoUrl} alt={branding.data.organizationName} className={cn("max-h-12 w-[196px] object-contain object-left", collapsed && "lg:hidden")} />
           ) : (
@@ -54,18 +54,19 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
+        {/* On shorter screens the menu is compact (group titles become dividers) so it fits without scrolling. */}
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 short:py-2">
           {groups.map((group) => (
-            <div key={group.label} className="mb-5">
+            <div key={group.label} className="mb-5 short:mb-1 short:border-b short:border-line short:pb-1 short:last:mb-0 short:last:border-b-0">
               <p
                 className={cn(
-                  "mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80",
+                  "mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80 short:sr-only",
                   collapsed && "lg:sr-only",
                 )}
               >
                 {group.label}
               </p>
-              <ul className="space-y-0.5">
+              <ul className="space-y-0.5 short:space-y-0">
                 {group.items.map(({ label, path, icon: Icon }) => (
                   <li key={path}>
                     <NavLink
@@ -75,7 +76,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
                       title={collapsed ? label : undefined}
                       className={({ isActive }) =>
                         cn(
-                          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors short:py-1",
                           collapsed && "lg:justify-center lg:px-0",
                           isActive
                             ? "bg-brand-tint text-navy before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-red"
@@ -93,11 +94,11 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
           ))}
         </nav>
 
-        <div className="hidden border-t border-line p-3 lg:block">
+        <div className="hidden border-t border-line p-3 short:p-1.5 lg:block">
           <button
             onClick={onToggleCollapsed}
             className={cn(
-              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted hover:bg-surface hover:text-ink",
+              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted hover:bg-surface hover:text-ink short:py-1.5",
               collapsed && "justify-center px-0",
             )}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}

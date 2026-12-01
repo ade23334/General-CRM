@@ -10,15 +10,17 @@ import PipelineReport from "./PipelineReport";
 import { ReportFilters, useReportFilters } from "./shared";
 import StaffReport from "./StaffReport";
 import SummaryReport from "./SummaryReport";
+import SupportReport from "./SupportReport";
 
 // Each tab needs reports.read (checked by the menu and the API) plus the data it reports on.
 const TABS = [
   { path: "", label: "Summary", needs: [] as string[] },
-  { path: "leads", label: "Leads & conversion", needs: ["leads.read"] },
+  { path: "leads", label: "Leads", needs: ["leads.read"] },
   { path: "pipeline", label: "Sales pipeline", needs: ["opportunities.read"] },
   { path: "portfolio", label: "Loan portfolio", needs: ["customers.read"] },
   { path: "customers", label: "Customers & activity", needs: ["customers.read", "tasks.read"] },
-  { path: "staff", label: "Staff performance", needs: ["leads.read", "opportunities.read", "tasks.read"] },
+  { path: "staff", label: "Staff", needs: ["leads.read", "opportunities.read", "tasks.read"] },
+  { path: "service", label: "Customer service", needs: ["support.read"] },
   { path: "messaging", label: "Messaging & campaigns", needs: ["communications.read", "campaigns.read"] },
 ];
 
@@ -65,6 +67,7 @@ export default function ReportsModule() {
         {allowed("portfolio") && <Route path="portfolio" element={<PortfolioReport filters={filters} />} />}
         {allowed("customers") && <Route path="customers" element={<CustomersReport filters={filters} />} />}
         {allowed("staff") && <Route path="staff" element={<StaffReport filters={filters} />} />}
+        {allowed("service") && <Route path="service" element={<SupportReport filters={filters} />} />}
         {allowed("messaging") && <Route path="messaging" element={<MessagingReport filters={filters} />} />}
         <Route path="*" element={<Navigate to={{ pathname: "/reports", search }} replace />} />
       </Routes>

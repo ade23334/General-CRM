@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Ban, CheckCircle2, Link2, Phone, PhoneCall, Plus, UserRound } from "lucide-react";
+import { Ban, CheckCircle2, LifeBuoy, Link2, Phone, PhoneCall, Plus, UserRound } from "lucide-react";
 import { Badge, Button, ErrorNotice, Field, Modal, Select, Textarea } from "@/components/ui";
 import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import LogActivityModal from "@/features/tasks/activities/LogActivityModal";
 import TaskFormModal from "@/features/tasks/TaskFormModal";
 import TasksPanel from "@/features/tasks/TasksPanel";
+import TicketFormModal from "@/features/support/TicketFormModal";
 import { channelLabel, contactPath, useInvalidateOmni, type ConversationItem } from "../shared";
 import ContactPicker from "./ContactPicker";
 
@@ -24,7 +25,7 @@ export default function ContactSidebar({ conversation }: { conversation: Convers
   const trpc = useTRPC();
   const can = useCan();
   const invalidate = useInvalidateOmni();
-  const [modal, setModal] = useState<null | "link" | "log" | "task" | "consent">(null);
+  const [modal, setModal] = useState<null | "link" | "log" | "task" | "consent" | "ticket">(null);
   const [reason, setReason] = useState("");
   const users = useQuery({ ...trpc.users.options.queryOptions(), enabled: can("communications.send") });
   const assign = useMutation(trpc.omnichannel.inbox.assign.mutationOptions({ onSuccess: () => invalidate() }));
@@ -120,6 +121,17 @@ export default function ContactSidebar({ conversation }: { conversation: Convers
         <ErrorNotice error={assign.error ?? status.error} className="mt-2" />
       </Section>
 
+      {can("support.manage") && (
+        <Section title="Support">
+          <p className="text-xs text-ink-muted">
+            {contact?.kind === "customer" ? "Log a query or complaint from this conversation as a support ticket." : "Log a ticket from this conversation. It won't be linked to a customer until this number is linked to one."}
+          </p>
+          <Button variant="secondary" size="sm" className="mt-2" onClick={() => setModal("ticket")}>
+            <LifeBuoy className="size-4" aria-hidden /> Create ticket
+          </Button>
+        </Section>
+      )}
+
       {contact && can("tasks.read") && (
         <Section title="Tasks">
           <TasksPanel {...linkDefaults} title="Open tasks" />
@@ -171,6 +183,7 @@ export default function ContactSidebar({ conversation }: { conversation: Convers
         <LogActivityModal defaults={{ ...linkDefaults, type: "CALL", subject: `Call with ${contact?.name ?? c.displayAddress}` }} onClose={() => setModal(null)} onLogged={() => invalidate()} />
       )}
       {modal === "task" && <TaskFormModal defaults={{ ...linkDefaults, type: "CALL", title: `Follow up with ${contact?.name ?? c.displayAddress}` }} onClose={() => setModal(null)} />}
+      {modal === "ticket" && <TicketFormModal defaults={{ conversationId: c.id, contactName: contact?.name ?? c.displayAddress }} onClose={() => setModal(null)} />}
     </div>
   );
 }

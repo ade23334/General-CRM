@@ -83,7 +83,7 @@ export default function InboxPage() {
   }, [selectedId, unread]);
 
   return (
-    <div className="grid h-[calc(100vh-15rem)] min-h-[560px] overflow-hidden rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_300px]">
+    <div className="grid h-[calc(100dvh-19rem)] min-h-[320px] overflow-hidden rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_300px]">
       {/* Conversation list */}
       <aside className={cn("flex min-h-0 flex-col border-r border-line", selectedId && "hidden md:flex")}>
         <div className="space-y-2 border-b border-line p-3">

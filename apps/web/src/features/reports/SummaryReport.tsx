@@ -21,6 +21,7 @@ export default function SummaryReport({ filters }: { filters: ReportFiltersState
         if (d.work) rows.push(["Activities logged", d.work.activities, null], ["Tasks completed", d.work.tasksCompleted, null], ["Tasks overdue", d.work.tasksOverdue, "today"]);
         if (d.messages) rows.push(["Messages sent", d.messages.sent, null], ["Delivery rate (%)", d.messages.deliveryRate, null]);
         if (d.customers) rows.push(["New customers", d.customers.newCustomers, null]);
+        if (d.support) rows.push(["Support tickets opened", d.support.opened, null], ["Open tickets", d.support.openNow, "today"], ["Overdue tickets", d.support.overdueNow, "today"]);
         if (d.portfolio) {
           const asOf = d.portfolio.lastSyncedAt ? `from the loan system, last received ${formatDateTime(d.portfolio.lastSyncedAt)}${d.portfolio.stale ? " (may be out of date)" : ""}` : "no loan data received";
           rows.push([`Loan book outstanding (${c})`, d.portfolio.outstanding, asOf], [`Overdue (${c})`, d.portfolio.overdue, asOf], ["Portfolio at risk (%)", d.portfolio.portfolioAtRisk, asOf]);
@@ -54,6 +55,12 @@ export default function SummaryReport({ filters }: { filters: ReportFiltersState
               {d.work && <Stat label="Tasks completed" value={fmtNumber(d.work.tasksCompleted)} note={`${fmtNumber(d.work.tasksOverdue)} overdue today`} />}
               {d.messages && <Stat label="Messages sent" value={fmtNumber(d.messages.sent)} note={`Delivery rate ${fmtPct(d.messages.deliveryRate)}`} />}
               {d.customers && <Stat label="New customers" value={fmtNumber(d.customers.newCustomers)} note="Customer profiles created" />}
+            </StatGrid>
+          )}
+          {d.support && (
+            <StatGrid>
+              <Stat label="Support tickets opened" value={fmtNumber(d.support.opened)} note="Customer queries, requests and complaints" />
+              <Stat label="Open tickets today" value={fmtNumber(d.support.openNow)} note={`${fmtNumber(d.support.overdueNow)} past their deadline`} />
             </StatGrid>
           )}
           {d.portfolio && d.portfolio.loans > 0 && (

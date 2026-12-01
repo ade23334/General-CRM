@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* "short:" applies on screens shorter than 940px (most laptops), e.g. to keep the sidebar menu from scrolling. */
+@custom-variant short (@media (max-height: 940px));
+
 @theme {
   /* Montserrat is the closest open match to the logo's geometric wordmark. */
   --font-display: "Montserrat", ui-sans-serif, system-ui, sans-serif;
@@ -33,9 +36,30 @@
   --color-chart-track: #eef2f7;
 }
 
+/* Keep the page still on laptops:
+   - scrollbar-gutter always reserves the scrollbar's width, so the layout doesn't jump sideways when a page
+     (or a page that is still loading, or the dashboard refreshing) gains or loses its scrollbar;
+   - overscroll-behavior stops touchpad "bounce" past the top/bottom and the sideways swipe that drags the
+     whole page (Chrome/Edge back-forward gesture);
+   - overflow-x: clip is a safety net so nothing wider than the window can ever scroll the page sideways. */
+html {
+  scrollbar-gutter: stable;
+  overscroll-behavior: none;
+}
+
 body {
   background-color: var(--color-surface);
   color: var(--color-ink);
+  overflow-x: clip;
+  overscroll-behavior: none;
+}
+
+/* Scrolling inside a panel (sidebar menu, inbox lists, dialogs) stops at its end instead of carrying on
+   and moving the whole page. */
+.overflow-y-auto,
+.overflow-auto,
+dialog {
+  overscroll-behavior: contain;
 }
 
 .login-backdrop {

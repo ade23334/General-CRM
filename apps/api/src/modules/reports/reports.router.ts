@@ -8,6 +8,7 @@ import {
   portfolioReport,
   staffReport,
   summaryReport,
+  supportReport,
 } from "./reports.service.js";
 
 // Every report needs reports.read; each one also checks permission for the data it shows.
@@ -20,5 +21,6 @@ export const reportsRouter = router({
   portfolio: report.query(({ ctx, input }) => portfolioReport({ prisma: ctx.prisma, user: ctx.user, input })),
   customers: report.query(({ ctx, input }) => customersActivityReport({ prisma: ctx.prisma, user: ctx.user, input })),
   staff: report.query(({ ctx, input }) => staffReport({ prisma: ctx.prisma, user: ctx.user, input })),
+  support: report.query(({ ctx, input }) => supportReport({ prisma: ctx.prisma, user: ctx.user, input })),
   messaging: report.query(({ ctx, input }) => messagingReport({ prisma: ctx.prisma, user: ctx.user, input })),
 });

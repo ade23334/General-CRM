@@ -151,6 +151,8 @@ const LOOKUPS: Record<string, string[]> = {
   DISQUALIFY_REASON: ["Under minimum age", "No verifiable income", "Outside service area", "Poor credit history", "Incomplete KYC documents"],
   CONTACT_RELATIONSHIP: ["Spouse", "Next of kin", "Guarantor", "Business partner", "Employer", "Parent", "Sibling"],
   ADDRESS_TYPE: ["Home", "Business", "Postal", "Work"],
+  DOCUMENT_TYPE: ["National registration card (NRC)", "Passport", "Payslip", "Bank statement", "Proof of residence", "Business registration (PACRA) certificate", "Tax clearance or TPIN certificate", "Vehicle documents", "Collateral valuation", "Signed loan application", "Other"],
+  TICKET_CATEGORY: ["Loan repayment query", "Balance or statement request", "Complaint", "Product enquiry", "Change of personal details", "Mobile money or payment issue", "Other"],
   LOAN_PURPOSE: ["Working capital", "Stock purchase", "Asset purchase", "Agricultural inputs", "School fees", "Home improvement", "Medical expenses", "Debt consolidation"],
 };
 
@@ -161,7 +163,7 @@ const EMPLOYEE_TYPES: { code: string; name: string; description: string; permiss
     code: "BRANCH_MANAGER",
     name: "Branch manager",
     description: "Oversees a branch's officers, pipeline and service.",
-    permissions: ["users.read", "leads.read", "leads.manage", "customers.read", "customers.manage", "customers.identifiers", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.read", "communications.send", "communications.bulk", "communications.approve", "campaigns.read", "campaigns.manage", "campaigns.approve", "support.read", "support.manage", "documents.read", "documents.manage", "reports.read", "audit.read"],
+    permissions: ["users.read", "leads.read", "leads.manage", "customers.read", "customers.manage", "customers.identifiers", "opportunities.read", "opportunities.manage", "tasks.read", "tasks.manage", "communications.read", "communications.send", "communications.bulk", "communications.approve", "campaigns.read", "campaigns.manage", "campaigns.approve", "support.read", "support.manage", "documents.read", "documents.manage", "documents.verify", "reports.read", "audit.read"],
   },
   {
     code: "LOAN_OFFICER",
@@ -173,7 +175,7 @@ const EMPLOYEE_TYPES: { code: string; name: string; description: string; permiss
     code: "CREDIT_ANALYST",
     name: "Credit analyst",
     description: "Reviews qualified prospects and their documents.",
-    permissions: ["leads.read", "customers.read", "customers.identifiers", "opportunities.read", "campaigns.read", "documents.read", "reports.read"],
+    permissions: ["leads.read", "customers.read", "customers.identifiers", "opportunities.read", "campaigns.read", "documents.read", "documents.verify", "reports.read"],
   },
   {
     code: "CUSTOMER_SERVICE",

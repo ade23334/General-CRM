@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
-import { LEAD_JOURNEY_PHASE_INFO, LEAD_JOURNEY_PHASES, type ReportInput } from "@mfcrm/contracts";
+import { LEAD_JOURNEY_PHASE_INFO, LEAD_JOURNEY_PHASES, OPEN_TICKET_STATUSES, type ReportInput } from "@mfcrm/contracts";
 import { assertBranchAccess, branchScope, canSeeAllBranches } from "../../lib/scope.js";
 import { money } from "../../lib/records.js";
 import type { SessionUser } from "../../trpc/context.js";
@@ -10,6 +10,7 @@ import { OPEN_TASK_STATUSES } from "../tasks/tasks.service.js";
 import { campaignScope, rowMetrics } from "../campaigns/campaigns.service.js";
 import { conversationScope } from "../omnichannel/inbox.service.js";
 import { STALE_AFTER_MS } from "../lms-integration/lms.service.js";
+import { ticketScope } from "../support/support.service.js";
 
 // Read-only reports over the other modules. Every query is limited to the user's organization and the
 // branches they may see (the same rules as each module's own screens), and each report also needs
@@ -602,6 +603,20 @@ export async function summaryReport(ctx: ReportCtx) {
       .sort((a, b) => Number(b.wonValue ?? 0) - Number(a.wonValue ?? 0) || (b.leadsCaptured ?? 0) - (a.leadsCaptured ?? 0) || a.name.localeCompare(b.name));
   }
 
+  // Customer service: tickets opened in the period, and the open queue today.
+  const support = can(user, "support.read")
+    ? await (async () => {
+        const where: Prisma.SupportTicketWhereInput = { AND: [ticketScope(user), input.branchId ? { branchId: input.branchId } : {}] };
+        const open: Prisma.SupportTicketWhereInput = { AND: [where, { status: { in: [...OPEN_TICKET_STATUSES] } }] };
+        const [opened, openNow, overdueNow] = await Promise.all([
+          prisma.supportTicket.count({ where: { AND: [where, { createdAt: period }] } }),
+          prisma.supportTicket.count({ where: open }),
+          prisma.supportTicket.count({ where: { AND: [open, { dueAt: { lt: new Date() } }] } }),
+        ]);
+        return { opened, openNow, overdueNow };
+      })()
+    : null;
+
   // Loan book from the LMS (today's position), with how fresh it is.
   const portfolio = show.customers
     ? await portfolioTotals(prisma, loanScope(user, input.branchId), meta.currency).then((p) => ({
@@ -614,7 +629,7 @@ export async function summaryReport(ctx: ReportCtx) {
       }))
     : null;
 
-  return { meta, leads, sales, work, messages, customers, portfolio, branches };
+  return { meta, leads, sales, work, messages, customers, support, portfolio, branches };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -941,4 +956,102 @@ export async function customersActivityReport(ctx: ReportCtx) {
   }
 
   return { meta, customers, activity };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Customer service (support tickets)
+// ---------------------------------------------------------------------------------------------------------
+
+type TicketFacts = {
+  id: string;
+  branchId: string | null;
+  assignedToId: string | null;
+  category: string;
+  priority: string;
+  status: string;
+  createdAt: Date;
+  dueAt: Date | null;
+  firstResponseAt: Date | null;
+  resolvedAt: Date | null;
+};
+
+const hoursBetween = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 3_600_000;
+const avgHours = (values: number[]) => (values.length ? Math.round((values.reduce((t, v) => t + v, 0) / values.length) * 10) / 10 : null);
+
+/** Opened / resolved / open-now numbers and deadline performance for a set of tickets. */
+function serviceStats(all: TicketFacts[], from: Date, to: Date, now: Date) {
+  const inPeriod = (d: Date | null) => !!d && d >= from && d < to;
+  const opened = all.filter((t) => inPeriod(t.createdAt));
+  const resolved = all.filter((t) => inPeriod(t.resolvedAt));
+  const openNow = all.filter((t) => (OPEN_TICKET_STATUSES as readonly string[]).includes(t.status));
+  const withDeadline = resolved.filter((t) => t.dueAt);
+  const met = withDeadline.filter((t) => t.resolvedAt! <= t.dueAt!).length;
+  return {
+    opened: opened.length,
+    resolved: resolved.length,
+    openNow: openNow.length,
+    overdueNow: openNow.filter((t) => t.dueAt && t.dueAt < now).length,
+    /** Of tickets resolved in the period that had a deadline, % resolved on time. */
+    metDeadline: rate(met, withDeadline.length),
+    /** Hours from logging to the first note, status change or escalation (tickets opened in the period). */
+    avgFirstResponseHours: avgHours(opened.filter((t) => t.firstResponseAt).map((t) => hoursBetween(t.createdAt, t.firstResponseAt!))),
+    /** Hours from logging to resolution (tickets resolved in the period). */
+    avgResolutionHours: avgHours(resolved.map((t) => hoursBetween(t.createdAt, t.resolvedAt!))),
+  };
+}
+
+export async function supportReport(ctx: ReportCtx) {
+  const { prisma, user, input } = ctx;
+  requireAny(user, "support.read");
+  const meta = await reportMeta(ctx);
+  const now = new Date();
+  const scope: Prisma.SupportTicketWhereInput = {
+    AND: [
+      ticketScope(user),
+      input.branchId ? { branchId: input.branchId } : {},
+      // Opened or resolved in the period, or still open today.
+      {
+        OR: [
+          { createdAt: { gte: input.from, lt: input.to } },
+          { resolvedAt: { gte: input.from, lt: input.to } },
+          { status: { in: [...OPEN_TICKET_STATUSES] } },
+        ],
+      },
+    ],
+  };
+  const tickets: TicketFacts[] = await prisma.supportTicket.findMany({
+    where: scope,
+    select: { id: true, branchId: true, assignedToId: true, category: true, priority: true, status: true, createdAt: true, dueAt: true, firstResponseAt: true, resolvedAt: true },
+    take: 50_000,
+  });
+  const [branchNames, people] = await Promise.all([
+    namesOf(prisma, "branch", tickets.map((t) => t.branchId)),
+    prisma.user.findMany({
+      where: { id: { in: [...new Set(tickets.map((t) => t.assignedToId).filter((id): id is string => !!id))] } },
+      select: { id: true, firstName: true, lastName: true },
+    }),
+  ]);
+  const personNames = new Map(people.map((p) => [p.id, personName(p)]));
+
+  const stats = (rows: TicketFacts[]) => serviceStats(rows, input.from, input.to, now);
+  const groupBy = (keyOf: (t: TicketFacts) => string | null, nameOf: (key: string | null) => string) => {
+    const groups = new Map<string | null, TicketFacts[]>();
+    for (const t of tickets) groups.set(keyOf(t), [...(groups.get(keyOf(t)) ?? []), t]);
+    return [...groups.entries()]
+      .map(([key, rows]) => ({ name: nameOf(key), ...stats(rows) }))
+      .filter((r) => r.opened + r.resolved + r.openNow > 0)
+      .sort((a, b) => b.opened - a.opened || b.openNow - a.openNow || a.name.localeCompare(b.name));
+  };
+  const priorityOrder = ["CRITICAL", "HIGH", "NORMAL", "LOW"];
+
+  return {
+    meta,
+    totals: { ...stats(tickets), complaints: tickets.filter((t) => t.createdAt >= input.from && t.createdAt < input.to && t.category.toLowerCase() === "complaint").length },
+    byCategory: groupBy((t) => t.category, (k) => k ?? "—"),
+    byPriority: groupBy((t) => t.priority, (k) => (k ? k.charAt(0) + k.slice(1).toLowerCase() : "—")).sort(
+      (a, b) => priorityOrder.indexOf(a.name.toUpperCase()) - priorityOrder.indexOf(b.name.toUpperCase()),
+    ),
+    byBranch: groupBy((t) => t.branchId, (k) => (k ? (branchNames.get(k) ?? "Unknown") : "No branch")),
+    byPerson: groupBy((t) => t.assignedToId, (k) => (k ? (personNames.get(k) ?? "Unknown") : "Unassigned")),
+  };
 }

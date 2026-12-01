@@ -65,6 +65,8 @@ export const LOOKUP_LISTS = {
   CONTACT_RELATIONSHIP: { label: "Contact relationships", description: "How a customer contact is related (spouse, guarantor…)." },
   ADDRESS_TYPE: { label: "Address types", description: "Home, business, postal…" },
   LOAN_PURPOSE: { label: "Loan purposes", description: "What a loan will be used for." },
+  DOCUMENT_TYPE: { label: "Document types", description: "What kind of document a file is (NRC, payslip, bank statement…)." },
+  TICKET_CATEGORY: { label: "Support ticket categories", description: "What a customer's support request is about." },
 } as const;
 export type LookupListKey = keyof typeof LOOKUP_LISTS;
 export const LOOKUP_LIST_KEYS = Object.keys(LOOKUP_LISTS) as LookupListKey[];

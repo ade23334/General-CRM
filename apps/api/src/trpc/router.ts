@@ -10,6 +10,7 @@ import { lmsRouter } from "../modules/lms-integration/lms.router.js";
 import { omnichannelRouter } from "../modules/omnichannel/omnichannel.router.js";
 import { opportunitiesRouter } from "../modules/opportunities/opportunities.router.js";
 import { reportsRouter } from "../modules/reports/reports.router.js";
+import { supportRouter } from "../modules/support/support.router.js";
 import { settingsRouter } from "../modules/settings/settings.router.js";
 import { tasksRouter } from "../modules/tasks/tasks.router.js";
 import { systemRouter } from "../modules/system/system.router.js";
@@ -29,6 +30,7 @@ export const appRouter = router({
   opportunities: opportunitiesRouter,
   reports: reportsRouter,
   settings: settingsRouter,
+  support: supportRouter,
   system: systemRouter,
   tasks: tasksRouter,
   users: usersRouter,

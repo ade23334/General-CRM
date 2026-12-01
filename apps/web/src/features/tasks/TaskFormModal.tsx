@@ -38,7 +38,7 @@ function presetFor(due: string, reminder: string): ReminderPreset {
 }
 
 /** Searchable picker over leads or customers (the options endpoints return in-scope, active records). */
-function RecordPicker({ kind, value, onChange }: { kind: "lead" | "customer"; value: { id: string; name: string } | null; onChange: (v: { id: string; name: string } | null) => void }) {
+export function RecordPicker({ kind, value, onChange }: { kind: "lead" | "customer"; value: { id: string; name: string } | null; onChange: (v: { id: string; name: string } | null) => void }) {
   const trpc = useTRPC();
   const [search, setSearch] = useState("");
   const q = useDebounced(search);

@@ -8,3 +8,6 @@ coverage/
 *.log
 .DS_Store
 .vite/
+
+# Local document storage (development)
+/storage/

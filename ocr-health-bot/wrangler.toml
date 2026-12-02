@@ -7,12 +7,11 @@ compatibility_date = "2026-11-01"
 crons = ["*/15 * * * *"]
 
 # Remembers the last alert so the bot doesn't post the same problem every 15 minutes.
-# Create it once with:  npx wrangler kv namespace create STATE
-# then paste the id below and uncomment these three lines. Without it the bot still runs,
-# but posts on every run while something is wrong.
-# [[kv_namespaces]]
-# binding = "STATE"
-# id = "PASTE_KV_NAMESPACE_ID_HERE"
+# Created with:  npx wrangler kv namespace create STATE
+# Without it the bot still runs, but posts on every run while something is wrong.
+[[kv_namespaces]]
+binding = "STATE"
+id = "9f50ec4b5a264f5b9ab6ee39b40591de"
 
 [vars]
 # "sample" = made-up OCR jobs (alerts are labelled SAMPLE DATA). "live" = DIRA's API, below.

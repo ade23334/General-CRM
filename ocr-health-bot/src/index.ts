@@ -1,6 +1,7 @@
 import { decide, sendAlert, signatureOf, type AlertKind, type AlertState } from "./alert.ts";
 import { evaluate } from "./checks.ts";
 import { loadConfig, type Env } from "./config.ts";
+import { renderPage } from "./page.ts";
 import { checkUptime, loadLiveHealth, loadLiveJobs, sampleJobs } from "./source.ts";
 import type { Job, Report } from "./types.ts";
 
@@ -13,7 +14,7 @@ interface RunResult {
   notifyError: string | null;
 }
 
-async function runCheck(env: Env, opts: { notify: boolean }): Promise<RunResult> {
+async function runCheck(env: Env, opts: { notify: boolean; persist?: boolean }): Promise<RunResult> {
   const cfg = loadConfig(env);
   const now = Date.now();
   const t = cfg.thresholds;
@@ -53,7 +54,7 @@ async function runCheck(env: Env, opts: { notify: boolean }): Promise<RunResult>
     }
   }
 
-  if (env.STATE) {
+  if (env.STATE && opts.persist !== false) {
     // Only move the alert state forward when the alert actually went out, so a failed post retries next run.
     const next: AlertState = notified
       ? { level: report.level, signature: signatureOf(report), notifiedAt: now }
@@ -75,9 +76,11 @@ async function sha256(s: string): Promise<Uint8Array> {
 }
 
 async function authorised(req: Request, env: Env): Promise<boolean> {
-  if (!env.ADMIN_TOKEN) return false;
-  const given = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const [a, b] = await Promise.all([sha256(given), sha256(env.ADMIN_TOKEN)]);
+  // Trim: secrets piped in from a Windows shell can carry a trailing CR/LF or BOM.
+  const expected = (env.ADMIN_TOKEN ?? "").replace(/^﻿/, "").trim();
+  if (!expected) return false;
+  const given = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  const [a, b] = await Promise.all([sha256(given), sha256(expected)]);
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
   return diff === 0;
@@ -94,8 +97,18 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
-    if (url.pathname === "/" || url.pathname === "/health") {
+    if (url.pathname === "/health") {
       return json({ service: "dira-ocr-health-bot", ok: true });
+    }
+
+    // Demo page: a fresh check rendered as HTML. Public only in sample mode, so real OCR figures never are.
+    if (url.pathname === "/" && req.method === "GET") {
+      const cfg = loadConfig(env);
+      if (cfg.source !== "sample") return json({ service: "dira-ocr-health-bot", ok: true });
+      const { report } = await runCheck(env, { notify: false, persist: false });
+      return new Response(renderPage(report, cfg.dashboardUrl), {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
     }
 
     if (url.pathname === "/status" && req.method === "GET") {

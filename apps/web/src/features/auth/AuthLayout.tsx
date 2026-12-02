@@ -10,7 +10,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   const trpc = useTRPC();
   const branding = useQuery(trpc.auth.branding.queryOptions());
   const identity = branding.data;
-  // Overrides the default /hero-bg.jpg used by the login-* classes in index.css.
+  // Sets the uploaded hero for the login-* classes in index.css (plain brand colour when none is set).
   const heroStyle = identity?.heroImageUrl
     ? ({ "--login-hero": `url(${JSON.stringify(identity.heroImageUrl)})` } as CSSProperties)
     : undefined;

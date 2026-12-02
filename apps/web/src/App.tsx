@@ -1,34 +1,44 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, type ComponentType, type LazyExoticComponent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/layout/AppLayout";
 import { navItems } from "./components/layout/nav";
-import AuditModule from "./features/audit";
 import ForgotPasswordPage from "./features/auth/ForgotPasswordPage";
 import LoginPage from "./features/auth/LoginPage";
 import ResetPasswordPage from "./features/auth/ResetPasswordPage";
 import RequireAuth from "./features/auth/RequireAuth";
-import BranchesModule from "./features/branches";
-import CampaignsModule from "./features/campaigns";
-import CustomersModule from "./features/customers";
-import DashboardPage from "./features/dashboard/DashboardPage";
-import DocumentsModule from "./features/documents";
-import LeadsModule from "./features/leads";
-import LmsModule from "./features/lms";
-import NotificationsModule from "./features/notifications";
-import OmnichannelModule from "./features/omnichannel";
-import OpportunitiesModule from "./features/opportunities";
-import ReportsModule from "./features/reports";
-import SupportModule from "./features/support";
-import SettingsModule from "./features/settings";
-import TasksModule from "./features/tasks";
-import UsersModule from "./features/users";
-import WorkflowsModule from "./features/workflows";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import { useTRPC } from "./lib/trpc";
+import { Spinner } from "./components/ui";
+
+// Each module is its own download, fetched the first time someone opens it (keeps the first load small).
+const AuditModule = lazy(() => import("./features/audit"));
+const BranchesModule = lazy(() => import("./features/branches"));
+const CampaignsModule = lazy(() => import("./features/campaigns"));
+const CustomersModule = lazy(() => import("./features/customers"));
+const DashboardPage = lazy(() => import("./features/dashboard/DashboardPage"));
+const DocumentsModule = lazy(() => import("./features/documents"));
+const LeadsModule = lazy(() => import("./features/leads"));
+const LmsModule = lazy(() => import("./features/lms"));
+const NotificationsModule = lazy(() => import("./features/notifications"));
+const OmnichannelModule = lazy(() => import("./features/omnichannel"));
+const OpportunitiesModule = lazy(() => import("./features/opportunities"));
+const ReportsModule = lazy(() => import("./features/reports"));
+const SettingsModule = lazy(() => import("./features/settings"));
+const SupportModule = lazy(() => import("./features/support"));
+const TasksModule = lazy(() => import("./features/tasks"));
+const UsersModule = lazy(() => import("./features/users"));
+const WorkflowsModule = lazy(() => import("./features/workflows"));
+
+/** Shows a spinner while a module's code downloads. */
+const page = (Module: LazyExoticComponent<ComponentType>) => (
+  <Suspense fallback={<Spinner />}>
+    <Module />
+  </Suspense>
+);
 
 // Modules that are built own their base path; the rest show a placeholder until they exist.
-const modules: Record<string, () => React.JSX.Element> = {
+const modules: Record<string, LazyExoticComponent<ComponentType>> = {
   "/leads": LeadsModule,
   "/customers": CustomersModule,
   "/campaigns": CampaignsModule,
@@ -61,9 +71,9 @@ export default function App() {
             </RequireAuth>
           }
         >
-          <Route index element={<DashboardPage />} />
+          <Route index element={page(DashboardPage)} />
           {/* Every signed-in user has notifications, so it's routed outside the permission-filtered menu. */}
-          <Route path="notifications/*" element={<NotificationsModule />} />
+          <Route path="notifications/*" element={page(NotificationsModule)} />
           {navItems
             .filter((item) => item.path !== "/")
             .map((item) => {
@@ -72,7 +82,7 @@ export default function App() {
                 <Route
                   key={item.path}
                   path={`${item.path.slice(1)}/*`}
-                  element={Module ? <Module /> : <PlaceholderPage title={item.label} />}
+                  element={Module ? page(Module) : <PlaceholderPage title={item.label} />}
                 />
               );
             })}

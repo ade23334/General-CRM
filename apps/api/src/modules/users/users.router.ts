@@ -209,6 +209,8 @@ export const usersRouter = router({
             firstName: input.firstName,
             lastName: input.lastName,
             phone: input.phone ?? null,
+            // A number typed in by an administrator is unconfirmed until its owner confirms it by SMS code.
+            ...((input.phone ?? null) !== before.phone ? { phoneVerifiedAt: null } : {}),
             branchId: input.branchId ?? null,
             departmentId: input.departmentId ?? null,
             ...(changeType ? { employeeTypeId: input.employeeTypeId } : {}),

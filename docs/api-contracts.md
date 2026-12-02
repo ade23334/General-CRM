@@ -243,6 +243,21 @@ permanent errors and manual retry.
 
 ---
 
+## 6a. Profile — router `profile` (Built)
+
+The signed-in user's own details. All need only a signed-in user and act on that user alone.
+
+| Procedure | Type | Input | Response | Rules |
+|---|---|---|---|---|
+| `get` | query | — | `{ name, email, phone, phoneVerifiedAt, pending: { phone (masked), expiresAt, resendAfter } \| null }` | |
+| `requestPhoneChange` | mutation | `phoneChangeRequestSchema`: `phone`, `currentPassword` | `{ sentTo (masked), expiresAt }` | `BAD_REQUEST` for an invalid number, a wrong password (audited), a repeat within 60 s or the same confirmed number; `TOO_MANY_REQUESTS` after 5 password tries in 15 min or 5 codes in an hour. Texts a 6-digit code (valid 10 min) to the new number. |
+| `confirmPhoneChange` | mutation | `phoneChangeConfirmSchema`: `code` (6 digits) | `{ phone }` | Wrong code: `BAD_REQUEST` with attempts left; the 5th wrong code cancels the change. Success saves the number as confirmed, audits `user.phone_changed` (WARNING, masked numbers) and texts the old number. |
+| `cancelPhoneChange` | mutation | — | `{ ok }` | |
+
+Tests: `apps/api/test/profile.test.ts`.
+
+---
+
 ## 7. Change rules
 
 - Adding an optional input field or a new response field is backward-compatible.

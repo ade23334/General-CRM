@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/format";
 import { useCan } from "@/lib/hooks";
 import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import MyPhonePanel from "./MyPhonePanel";
 import { SmsStatus, timeAgo, useInvalidateNotifications, useMarkAllRead, useMarkRead } from "./shared";
 
 export default function NotificationsModule() {
@@ -162,13 +163,15 @@ function Preferences() {
   const toggle = (type: string, ch: keyof Choice) => setForm({ ...form, [type]: { ...form[type]!, [ch]: !form[type]![ch] } });
 
   return (
+    <div className="space-y-6">
+    <MyPhonePanel />
     <Panel>
       <PanelHeader
         title="How you're notified"
         description={
           prefs.data.phone
-            ? `SMS goes to ${prefs.data.phone}, the mobile number on your profile. SMS shows only a short title and a link, never customer details.`
-            : "You have no mobile number on your profile, so SMS can't reach you. Ask an administrator to add one."
+            ? `SMS goes to ${prefs.data.phone}. SMS shows only a short title and a link, never customer details.`
+            : "Add your mobile number above to receive notifications by SMS."
         }
       />
       <ErrorNotice error={save.error} className="mx-5 mt-4" />
@@ -219,6 +222,7 @@ function Preferences() {
         <p className="ml-auto text-xs text-ink-muted">Turning both off for a type means you won't be told about it at all.</p>
       </div>
     </Panel>
+    </div>
   );
 }
 

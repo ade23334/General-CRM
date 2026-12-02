@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CircleHelp, LogOut, Menu, Search } from "lucide-react";
+import { BellRing, ChevronRight, CircleHelp, LogOut, Menu, Search } from "lucide-react";
 import { useTRPC } from "@/lib/trpc";
 import NotificationBell from "@/features/notifications/NotificationBell";
 import { navItems } from "./nav";
@@ -49,6 +49,15 @@ function UserMenu() {
             </p>
             <p className="truncate text-xs text-ink-muted">{user.email}</p>
           </div>
+          <div className="my-1 border-t border-line" />
+          <Link
+            role="menuitem"
+            to="/notifications/preferences"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-surface"
+          >
+            <BellRing className="size-4 text-ink-muted" /> My number &amp; notifications
+          </Link>
           <div className="my-1 border-t border-line" />
           <button
             role="menuitem"

@@ -23,6 +23,7 @@ export * from "./support.js";
 export * from "./documents.js";
 export * from "./notifications.js";
 export * from "./workflows.js";
+export * from "./profile.js";
 
 export const loginInputSchema = z.object({
   email: z.string().trim().email().max(254),

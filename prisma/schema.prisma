@@ -476,6 +476,8 @@ model User {
   firstName         String
   lastName          String
   phone             String?
+  /// When the user confirmed `phone` with an SMS code. Null if an administrator typed it in (unconfirmed).
+  phoneVerifiedAt   DateTime?  @db.Timestamptz(6)
   status            UserStatus @default(INVITED)
   mfaEnabled        Boolean    @default(false)
   lastLoginAt       DateTime?  @db.Timestamptz(6)
@@ -512,6 +514,7 @@ model User {
   disposedDocuments       CustomerDocument[]       @relation("DocumentDisposer")
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  phoneVerification       PhoneVerification?
   createdWorkflows        WorkflowDefinition[]
   workflowRuns            WorkflowExecution[]
   auditEvents             AuditEvent[]
@@ -1915,4 +1918,21 @@ model Broadcast {
   @@index([organizationId, status, scheduledAt])
   @@index([campaignId])
   @@schema("crm")
+}
+
+/// A user's pending change of their own mobile number: confirmed by a code sent by SMS to the new number.
+/// One per user; replaced by each new request and deleted when confirmed or after too many wrong codes.
+model PhoneVerification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  /// The new number, normalized international digits (e.g. 260971234567).
+  phone     String
+  /// HMAC of the code; the code itself is never stored.
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@schema("core")
 }

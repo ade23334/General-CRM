@@ -63,12 +63,12 @@ dialog {
 }
 
 .login-backdrop {
-  background: #001a49 var(--login-hero, url("/hero-bg.jpg")) center / cover no-repeat;
+  background: #001a49 var(--login-hero, none) center / cover no-repeat;
 }
 
 /* Keep the subject on the left of the photo visible beside the form panel. */
 .login-photo {
-  background: #001a49 var(--login-hero, url("/hero-bg.jpg")) left center / cover no-repeat;
+  background: #001a49 var(--login-hero, none) left center / cover no-repeat;
 }
 
 @media (min-width: 768px) {
@@ -78,7 +78,7 @@ dialog {
 
   /* On desktop the photo spans the whole frame so it shows through the torn edge. */
   .login-frame {
-    background: #001a49 var(--login-hero, url("/hero-bg.jpg")) left center / cover no-repeat;
+    background: #001a49 var(--login-hero, none) left center / cover no-repeat;
   }
   .login-frame .login-photo {
     background: transparent;

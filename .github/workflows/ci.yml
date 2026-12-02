@@ -1,0 +1,107 @@
+# Continuous integration: on every push and pull request, build a fresh database from the migrations,
+# check it matches prisma/schema.prisma, then type-check, run the test suites and build the apps.
+# Uses a throwaway Postgres in the runner, never the shared or production database, and only test secrets.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: crm
+          POSTGRES_PASSWORD: crm
+          POSTGRES_DB: crm_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm -d crm_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Write test environment (.env, test-only values)
+        run: |
+          cat > .env <<EOF
+          NODE_ENV=test
+          DATABASE_URL=postgresql://crm:crm@localhost:5432/crm_ci
+          APP_URL=http://localhost:5173
+          IDENTIFIER_ENCRYPTION_KEY=$(openssl rand -hex 32)
+          IDENTIFIER_HMAC_KEY=$(openssl rand -hex 32)
+          LMS_WEBHOOK_SECRET=$(openssl rand -hex 32)
+          OMNI_DISPATCHER=off
+          SEED_ADMIN_EMAIL=ci-admin@example.test
+          SEED_ADMIN_PASSWORD=$(openssl rand -hex 16)
+          EOF
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply migrations to an empty database
+        run: npx prisma migrate deploy
+
+      - name: Check migrations match schema.prisma
+        run: |
+          set -a; . ./.env; set +a
+          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+
+      - name: Seed reference data (permissions, roles, lists)
+        run: npm run db:seed
+
+      - name: Apply production database roles (prisma/sql/production-roles.sql)
+        env:
+          PGPASSWORD: crm
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U crm -d crm_ci \
+            -v migrator_password=ci-migrator -v app_password=ci-app \
+            -f prisma/sql/production-roles.sql
+
+      - name: Runtime role can't change the audit log, disable triggers or change the schema
+        env:
+          PGPASSWORD: ci-app
+        run: |
+          refused() {
+            if psql -h localhost -U crm_app -d crm_ci -v ON_ERROR_STOP=1 -c "$1" >/dev/null 2>err.txt; then
+              echo "::error::crm_app was allowed: $1"; exit 1
+            fi
+            echo "refused as expected: $1 -> $(head -1 err.txt)"
+          }
+          refused 'UPDATE core."AuditEvent" SET action = action'
+          refused 'DELETE FROM core."AuditEvent"'
+          refused 'ALTER TABLE core."AuditEvent" DISABLE TRIGGER audit_event_no_update_delete'
+          refused 'CREATE TABLE crm.should_fail (id int)'
+          refused 'DROP TABLE core."AuditEvent"'
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Tests (as the restricted runtime role)
+        run: |
+          sed -i 's#^DATABASE_URL=.*#DATABASE_URL=postgresql://crm_app:ci-app@localhost:5432/crm_ci#' .env
+          npm test
+
+      - name: Build
+        run: npm run build

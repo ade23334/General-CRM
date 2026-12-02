@@ -9,6 +9,7 @@ import {
   type WorkflowCondition,
 } from "@mfcrm/contracts";
 import { generateReference } from "../../lib/records.js";
+import { atomically } from "../../lib/transaction.js";
 import { notify } from "../notifications/notifications.service.js";
 import { isOptedOut, queueMessage } from "../omnichannel/messaging.service.js";
 import { userCanReadLeadInBranch } from "../customers/customers.service.js";
@@ -26,25 +27,9 @@ import type { Db, EventPayload } from "./events.js";
  */
 
 type Tx = Prisma.TransactionClient;
-const isClient = (db: Db): db is PrismaClient => typeof (db as PrismaClient).$transaction === "function";
 
-/**
- * Runs fn atomically: a real transaction on the client, or a SAVEPOINT when `db` is already a transaction
- * (so a failing step is rolled back on its own either way).
- */
-export async function atomically<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  if (isClient(db)) return db.$transaction(fn, { timeout: 30_000 });
-  const name = `wf_${randomUUID().replace(/-/g, "")}`;
-  await db.$executeRawUnsafe(`SAVEPOINT ${name}`);
-  try {
-    const out = await fn(db);
-    await db.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
-    return out;
-  } catch (err) {
-    await db.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
-    throw err;
-  }
-}
+// Shared helper (lib/transaction.ts); re-exported because the router and tests import it from here.
+export { atomically };
 
 /** An error retrying won't fix (record gone, user inactive, bad configuration). */
 export class PermanentActionError extends Error {}

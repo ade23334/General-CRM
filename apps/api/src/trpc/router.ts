@@ -10,6 +10,7 @@ import { leadsRouter } from "../modules/leads/leads.router.js";
 import { lmsRouter } from "../modules/lms-integration/lms.router.js";
 import { omnichannelRouter } from "../modules/omnichannel/omnichannel.router.js";
 import { notificationsRouter } from "../modules/notifications/notifications.router.js";
+import { profileRouter } from "../modules/profile/profile.router.js";
 import { opportunitiesRouter } from "../modules/opportunities/opportunities.router.js";
 import { reportsRouter } from "../modules/reports/reports.router.js";
 import { supportRouter } from "../modules/support/support.router.js";
@@ -33,6 +34,7 @@ export const appRouter = router({
   omnichannel: omnichannelRouter,
   notifications: notificationsRouter,
   opportunities: opportunitiesRouter,
+  profile: profileRouter,
   reports: reportsRouter,
   settings: settingsRouter,
   support: supportRouter,

@@ -329,6 +329,23 @@ Sandbox providers are refused when `NODE_ENV=production`.
 
 ## 7. Open items
 
+- **Two-factor sign-in (MFA) is not implemented** (checked 2 Dec 2026). `User.mfaEnabled` exists and is
+  shown on the user page, but nothing enrols a second factor or asks for one at login. README §8.1 makes
+  MFA for privileged roles a release blocker. **Deferred by decision on 2 Dec 2026**: revisit before go-live
+  (or record an accepted risk with the business owner).
+- **Audit log is append-only, but the app could switch that off.** Triggers `audit_event_no_update_delete`
+  and `audit_event_no_truncate` (migration `20261030120000_audit_append_only`) are active and reject
+  changes (verified 2 Dec 2026). However the app connects as `neondb_owner`, the owner of the tables, and
+  an owner can disable triggers. Production needs separate credentials (README §8.8):
+  [`prisma/sql/production-roles.sql`](../prisma/sql/production-roles.sql) creates `crm_migrator` (owns
+  everything; used only for `prisma migrate deploy`, seed and admin scripts) and `crm_app` (the API: rows
+  only, no DDL, SELECT/INSERT only on `core."AuditEvent"`), with default privileges so future migrations
+  keep working. CI applies it to its database, checks `crm_app` is refused audit edits, trigger changes and
+  DDL, and runs the whole test suite as `crm_app`. Still to do per environment: run it, and give each
+  process its own `DATABASE_URL`.
+- **CI** (`.github/workflows/ci.yml`): on each push/PR, builds an empty Postgres from the migrations,
+  fails if it differs from `schema.prisma`, seeds, type-checks, runs the tests and builds. It uses only
+  throwaway test secrets. Making it a required check on `main` is a GitHub branch-protection setting.
 - **Storage provider** for production documents is not chosen yet (decide before go-live). The `s3` driver
   (AWS Signature V4, no SDK) is written but has not been run against a real bucket; test it once the
   provider is chosen. Likewise the `clamav` scanner needs a ClamAV daemon to test against.
@@ -344,8 +361,19 @@ Sandbox providers are refused when `NODE_ENV=production`.
 - **Email notifications** are listed in preferences as "not available yet": there is no email provider.
   Adding one means a new channel in the delivery worker; the preference and delivery tables already
   accept `EMAIL`.
-- **Staff mobile numbers**: SMS notifications use `User.phone`; users without one see "SMS can't reach
-  you". Users can't edit their own number yet (an administrator does it in Users & roles).
+- **Staff mobile numbers** (built 2 Dec 2026): users add or change their own number under Notifications →
+  Preferences (also in the account menu). Because the number receives password-reset links, a change
+  needs the current password (5 tries / 15 min) and a 6-digit code sent to the NEW number (10 minutes,
+  5 wrong codes cancel it, one code a minute and 5 an hour); the OLD number gets an SMS saying it
+  changed; every step is audited with masked numbers. Codes go straight to the SMS provider (never into
+  the inbox) and only their HMAC is stored (`core."PhoneVerification"`). `User.phoneVerifiedAt` marks a
+  confirmed number; an administrator changing it in Users & roles clears it. The rate limits are in
+  memory per API instance, like the login limits.
+- **Dependencies**: `npm audit` is clean (2 Dec 2026). The only findings were in the Prisma CLI's config
+  loader (`effect`, `deepmerge-ts`); they are pinned to patched versions with `overrides` in the root
+  `package.json` instead of the major Prisma 7 upgrade. Remove the overrides when upgrading Prisma.
+- **First load**: modules are lazy-loaded (`App.tsx`), so the first download is ~160 KB gzipped
+  instead of ~310 KB; each module downloads when first opened.
 - More notification types (campaign/bulk-send approvals, LMS arrears alerts, verification requests to
   checkers) can be added by defining the type in `NOTIFICATION_TYPES` and calling `notify()`.
 - Support deadlines use calendar hours; business-hours deadlines would need working hours and holidays in

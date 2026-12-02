@@ -35,7 +35,8 @@ async function inRollback(fn: (tx: Tx, f: Fixture) => Promise<void>) {
 const ROLES = {
   maker: ["workflows.read", "workflows.manage"],
   checker: ["workflows.read", "workflows.approve"],
-  admin: ["workflows.read", "workflows.manage", "workflows.approve"],
+  // Also sees leads: workflows only assign or notify about leads to people who can view leads in that branch.
+  admin: ["workflows.read", "workflows.manage", "workflows.approve", "leads.read"],
   viewer: ["workflows.read"],
   outsider: [] as string[],
   officer: [] as string[],
@@ -351,6 +352,24 @@ describe("retries and failures", () => {
       assert.equal(await tx.task.count({ where: { leadId: lead.id } }), 1, "step 1 not repeated");
       assert.equal((await tx.lead.findUniqueOrThrow({ where: { id: lead.id } })).ownerId, f.users.admin);
       assert.equal(await tx.auditEvent.count({ where: { organizationId: f.orgId, action: "workflow.run_retried" } }), 1);
+    });
+  });
+
+  it("won't hand a lead to, or tell about a lead, someone who can't view leads in that branch", async () => {
+    await inRollback(async (tx, f) => {
+      await liveWorkflow(f, bigLeadRule(f, { actions: [
+        { type: "notify_users", recipients: "specific_users", userIds: [f.users.viewer], title: "Lead {{reference}}", body: "x" },
+        { type: "assign_owner", userId: f.users.viewer },
+      ] }));
+      const lead = await makeLead(tx, f, 80000);
+      await publishLeadEvent(tx, "lead.created", lead.id, "x", null);
+      await drain(tx, f);
+      const run = await tx.workflowExecution.findFirstOrThrow({ where: { organizationId: f.orgId }, include: { steps: { orderBy: { position: "asc" } } } });
+      assert.equal(run.steps[0]!.status, "SKIPPED", "no notification to someone without lead access");
+      assert.equal(await tx.notification.count({ where: { userId: f.users.viewer, type: "workflow.alert" } }), 0);
+      assert.equal(run.status, "FAILED");
+      assert.match(run.error ?? "", /cannot access leads in this branch/);
+      assert.equal((await tx.lead.findUniqueOrThrow({ where: { id: lead.id } })).ownerId, f.users.officer, "owner unchanged");
     });
   });
 

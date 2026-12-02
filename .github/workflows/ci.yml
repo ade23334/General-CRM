@@ -48,6 +48,7 @@ jobs:
           cat > .env <<EOF
           NODE_ENV=test
           DATABASE_URL=postgresql://crm:crm@localhost:5432/crm_ci
+          DIRECT_URL=postgresql://crm:crm@localhost:5432/crm_ci
           APP_URL=http://localhost:5173
           IDENTIFIER_ENCRYPTION_KEY=$(openssl rand -hex 32)
           IDENTIFIER_HMAC_KEY=$(openssl rand -hex 32)

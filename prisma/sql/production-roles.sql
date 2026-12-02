@@ -13,7 +13,10 @@
 --   crm_app       the running API. Can read and write rows, nothing else: no CREATE/ALTER/DROP, can't
 --                 disable triggers (only owners can), and on core."AuditEvent" may only SELECT and INSERT.
 --
--- Afterwards: run migrations with DATABASE_URL = crm_migrator's URL; run the API with crm_app's URL.
+-- Afterwards, in each environment's secrets:
+--   DIRECT_URL   = crm_migrator's URL   (schema.prisma `directUrl`: what `prisma migrate deploy` uses)
+--   DATABASE_URL = crm_app's URL        (what the running API uses)
+-- The seed and create-admin scripts write rows only, so they can run with either.
 
 -- 1. Roles ------------------------------------------------------------------------------------------
 CREATE ROLE crm_migrator LOGIN PASSWORD :'migrator_password';

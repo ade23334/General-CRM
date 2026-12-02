@@ -341,8 +341,9 @@ Sandbox providers are refused when `NODE_ENV=production`.
   everything; used only for `prisma migrate deploy`, seed and admin scripts) and `crm_app` (the API: rows
   only, no DDL, SELECT/INSERT only on `core."AuditEvent"`), with default privileges so future migrations
   keep working. CI applies it to its database, checks `crm_app` is refused audit edits, trigger changes and
-  DDL, and runs the whole test suite as `crm_app`. Still to do per environment: run it, and give each
-  process its own `DATABASE_URL`.
+  DDL, and runs the whole test suite as `crm_app`. Still to do per environment: run it, then set
+  `DIRECT_URL` (used by `prisma migrate deploy`) to `crm_migrator` and `DATABASE_URL` (used by the API)
+  to `crm_app`.
 - **CI** (`.github/workflows/ci.yml`): on each push/PR, builds an empty Postgres from the migrations,
   fails if it differs from `schema.prisma`, seeds, type-checks, runs the tests and builds. It uses only
   throwaway test secrets. Making it a required check on `main` is a GitHub branch-protection setting.

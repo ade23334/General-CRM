@@ -307,7 +307,9 @@ describe("retries and failures", () => {
         await ACTION_HANDLERS.create_task!(t, action, ctx);
         throw new Error("Crashed after creating the task");
       };
-      await runWorkflowWorker(tx, { organizationId: f.orgId, handlers: { create_task: halfway } });
+      // A second ahead: the event's due time comes from the database side, whose clock can run a little
+      // ahead of Node's on some machines, which made a pass started straight away skip the event.
+      await runWorkflowWorker(tx, { organizationId: f.orgId, now: new Date(Date.now() + 1000), handlers: { create_task: halfway } });
       assert.equal(await tx.task.count({ where: { leadId: lead.id } }), 0);
       const step = await tx.workflowStep.findFirstOrThrow({ where: { execution: { organizationId: f.orgId } } });
       assert.equal(step.status, "PENDING");

@@ -395,6 +395,7 @@ model Organization {
   lmsLinks                LmsCustomerLink[]
   loanSnapshots           LmsLoanSnapshot[]
   integrationEvents       IntegrationEvent[]
+  lmsApplications         LmsApplication[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
   notificationDeliveries  NotificationDelivery[]
@@ -422,20 +423,21 @@ model Branch {
   createdAt      DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
 
-  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  users         User[]
-  userAccesses  UserBranchAccess[]
-  departments   Department[]
-  leads         Lead[]
-  customers     Customer[]
-  opportunities Opportunity[]
-  tasks         Task[]
-  activities    Activity[]
-  campaigns     Campaign[]
-  tickets       SupportTicket[]
-  conversations Conversation[]
-  broadcasts    Broadcast[]
-  documents     CustomerDocument[]
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  users           User[]
+  userAccesses    UserBranchAccess[]
+  departments     Department[]
+  leads           Lead[]
+  customers       Customer[]
+  opportunities   Opportunity[]
+  tasks           Task[]
+  lmsApplications LmsApplication[]
+  activities      Activity[]
+  campaigns       Campaign[]
+  tickets         SupportTicket[]
+  conversations   Conversation[]
+  broadcasts      Broadcast[]
+  documents       CustomerDocument[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -479,58 +481,58 @@ model User {
   /// When the user confirmed `phone` with an SMS code. Null if an administrator typed it in (unconfirmed).
   phoneVerifiedAt   DateTime?  @db.Timestamptz(6)
   status            UserStatus @default(INVITED)
-  mfaEnabled        Boolean    @default(false)
   lastLoginAt       DateTime?  @db.Timestamptz(6)
   passwordChangedAt DateTime?  @db.Timestamptz(6)
   createdAt         DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt         DateTime   @updatedAt @db.Timestamptz(6)
   deletedAt         DateTime?  @db.Timestamptz(6)
 
-  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch                  Branch?                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  department              Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  roles                   UserRole[]
-  branchAccess            UserBranchAccess[]
-  employeeProfile         EmployeeProfile?
-  ownedLeads              Lead[]                   @relation("LeadOwner")
-  createdLeads            Lead[]                   @relation("LeadCreator")
-  leadAssignments         LeadAssignment[]
-  leadNotes               LeadNote[]
-  ownedCustomers          Customer[]               @relation("CustomerOwner")
-  createdCustomers        Customer[]               @relation("CustomerCreator")
-  ownedOpportunities      Opportunity[]            @relation("OpportunityOwner")
-  createdOpportunities    Opportunity[]            @relation("OpportunityCreator")
-  assignedTasks           Task[]                   @relation("TaskAssignee")
-  createdTasks            Task[]                   @relation("TaskCreator")
-  assignedActivities      Activity[]               @relation("ActivityAssignee")
-  createdActivities       Activity[]               @relation("ActivityCreator")
-  sentMessages            CommunicationMessage[]   @relation("MessageSender")
-  createdCampaigns        Campaign[]
-  assignedTickets         SupportTicket[]          @relation("TicketAssignee")
-  createdTickets          SupportTicket[]          @relation("TicketCreator")
-  ticketComments          TicketComment[]
-  uploadedDocuments       CustomerDocument[]
-  verifiedDocuments       CustomerDocument[]       @relation("DocumentVerifier")
-  disposedDocuments       CustomerDocument[]       @relation("DocumentDisposer")
-  notifications           Notification[]
-  notificationPreferences NotificationPreference[]
-  phoneVerification       PhoneVerification?
-  createdWorkflows        WorkflowDefinition[]
-  workflowRuns            WorkflowExecution[]
-  auditEvents             AuditEvent[]
-  passwordResetTokens     PasswordResetToken[]
-  emailVerificationTokens EmailVerificationToken[]
-  sessions                UserSession[]
-  assignedConversations   Conversation[]           @relation("ConversationAssignee")
-  createdTemplates        MessageTemplate[]        @relation("TemplateCreator")
-  consentChanges          ChannelConsent[]         @relation("ConsentChangedBy")
-  createdBroadcasts       Broadcast[]              @relation("BroadcastCreator")
-  ownedCampaigns          Campaign[]               @relation("CampaignOwner")
-  approvedCampaigns       Campaign[]               @relation("CampaignApprover")
-  approvedBroadcasts      Broadcast[]              @relation("BroadcastApprover")
-  employeeType            EmployeeType?            @relation(fields: [employeeTypeId], references: [id], onDelete: Restrict)
-  permissionOverrides     UserPermissionOverride[] @relation("OverrideUser")
-  overridesGranted        UserPermissionOverride[] @relation("OverrideGrantedBy")
+  organization             Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch                   Branch?                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department               Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  roles                    UserRole[]
+  branchAccess             UserBranchAccess[]
+  employeeProfile          EmployeeProfile?
+  ownedLeads               Lead[]                   @relation("LeadOwner")
+  createdLeads             Lead[]                   @relation("LeadCreator")
+  leadAssignments          LeadAssignment[]
+  leadNotes                LeadNote[]
+  ownedCustomers           Customer[]               @relation("CustomerOwner")
+  createdCustomers         Customer[]               @relation("CustomerCreator")
+  ownedOpportunities       Opportunity[]            @relation("OpportunityOwner")
+  createdOpportunities     Opportunity[]            @relation("OpportunityCreator")
+  assignedTasks            Task[]                   @relation("TaskAssignee")
+  createdTasks             Task[]                   @relation("TaskCreator")
+  assignedActivities       Activity[]               @relation("ActivityAssignee")
+  createdActivities        Activity[]               @relation("ActivityCreator")
+  sentMessages             CommunicationMessage[]   @relation("MessageSender")
+  createdCampaigns         Campaign[]
+  assignedTickets          SupportTicket[]          @relation("TicketAssignee")
+  createdTickets           SupportTicket[]          @relation("TicketCreator")
+  ticketComments           TicketComment[]
+  uploadedDocuments        CustomerDocument[]
+  verifiedDocuments        CustomerDocument[]       @relation("DocumentVerifier")
+  disposedDocuments        CustomerDocument[]       @relation("DocumentDisposer")
+  notifications            Notification[]
+  notificationPreferences  NotificationPreference[]
+  phoneVerification        PhoneVerification?
+  createdWorkflows         WorkflowDefinition[]
+  workflowRuns             WorkflowExecution[]
+  auditEvents              AuditEvent[]
+  passwordResetTokens      PasswordResetToken[]
+  emailVerificationTokens  EmailVerificationToken[]
+  sessions                 UserSession[]
+  assignedConversations    Conversation[]           @relation("ConversationAssignee")
+  createdTemplates         MessageTemplate[]        @relation("TemplateCreator")
+  submittedLmsApplications LmsApplication[]         @relation("LmsApplicationSubmitter")
+  consentChanges           ChannelConsent[]         @relation("ConsentChangedBy")
+  createdBroadcasts        Broadcast[]              @relation("BroadcastCreator")
+  ownedCampaigns           Campaign[]               @relation("CampaignOwner")
+  approvedCampaigns        Campaign[]               @relation("CampaignApprover")
+  approvedBroadcasts       Broadcast[]              @relation("BroadcastApprover")
+  employeeType             EmployeeType?            @relation(fields: [employeeTypeId], references: [id], onDelete: Restrict)
+  permissionOverrides      UserPermissionOverride[] @relation("OverrideUser")
+  overridesGranted         UserPermissionOverride[] @relation("OverrideGrantedBy")
 
   @@unique([organizationId, id])
   @@unique([organizationId, normalizedEmail])
@@ -665,6 +667,8 @@ model UserSession {
   userAgent        String?
   expiresAt        DateTime  @db.Timestamptz(6)
   lastUsedAt       DateTime? @db.Timestamptz(6)
+  /// Last time the person actually used the app (not background refreshes). Drives the idle timeout.
+  lastActiveAt     DateTime? @db.Timestamptz(6)
   revokedAt        DateTime? @db.Timestamptz(6)
   createdAt        DateTime  @default(now()) @db.Timestamptz(6)
 
@@ -849,6 +853,7 @@ model Customer {
   tickets            SupportTicket[]
   documents          CustomerDocument[]
   lmsLink            LmsCustomerLink?
+  lmsApplications    LmsApplication[]
   loanSnapshots      LmsLoanSnapshot[]
 
   @@unique([organizationId, id])
@@ -965,16 +970,17 @@ model Opportunity {
   updatedAt       DateTime          @updatedAt @db.Timestamptz(6)
   deletedAt       DateTime?         @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict)
-  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  service      Service?     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  campaign     Campaign?    @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  owner        User?        @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  createdBy    User         @relation("OpportunityCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  tasks        Task[]
-  activities   Activity[]
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch         Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  lead           Lead?           @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  customer       Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  service        Service?        @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  campaign       Campaign?       @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  owner          User?           @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy      User            @relation("OpportunityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tasks          Task[]
+  lmsApplication LmsApplication?
+  activities     Activity[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, reference])
@@ -1339,6 +1345,52 @@ model LmsLoanSnapshot {
   @@unique([organizationId, externalLoanId])
   @@index([organizationId, customerId, loanStatus])
   @@index([organizationId, syncedAt])
+  @@schema("crm")
+}
+
+enum LmsApplicationDelivery {
+  QUEUED
+  SENDING
+  SUBMITTED
+  RETRYING
+  FAILED
+
+  @@schema("crm")
+}
+
+/// A won opportunity handed to the LMS as a loan application (one per opportunity). The LMS owns the
+/// credit decision; `lmsStatus` mirrors what it reports back through the application.updated webhook.
+model LmsApplication {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  organizationId        String                 @db.Uuid
+  opportunityId         String                 @unique @db.Uuid
+  customerId            String                 @db.Uuid
+  /// Copied from the opportunity for branch-scoped queries.
+  branchId              String                 @db.Uuid
+  submittedById         String                 @db.Uuid
+  delivery              LmsApplicationDelivery @default(QUEUED)
+  attempts              Int                    @default(0)
+  nextAttemptAt         DateTime?              @db.Timestamptz(6)
+  lastError             String?
+  /// What was sent, with identity numbers replaced by their masked form.
+  payloadRedacted       Json?
+  externalApplicationId String?
+  lmsStatus             String?
+  lmsStatusReason       String?
+  lmsStatusAt           DateTime?              @db.Timestamptz(6)
+  submittedAt           DateTime?              @db.Timestamptz(6)
+  createdAt             DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  opportunity  Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  submittedBy  User         @relation("LmsApplicationSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, externalApplicationId])
+  @@index([delivery, nextAttemptAt])
+  @@index([organizationId, branchId, delivery])
   @@schema("crm")
 }
 

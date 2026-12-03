@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import Header from "./Header";
+import IdleTimeout from "./IdleTimeout";
 import Sidebar from "./Sidebar";
 
 const COLLAPSED_KEY = "mfcrm.sidebarCollapsed";
@@ -47,6 +48,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <IdleTimeout />
     </div>
   );
 }

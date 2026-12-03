@@ -23,6 +23,18 @@ const envSchema = z
     // Organization that inbound LMS events belong to (single institution for now).
     LMS_ORGANIZATION_CODE: z.string().default("DEMO"),
 
+    // ---- Sessions ----
+    // Sign a session out after this many minutes without the person using the app. 0 = never (refused in production).
+    SESSION_IDLE_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(30),
+
+    // ---- LMS hand-off (opportunity -> loan application) ----
+    // "off" hides "Send to LMS"; "sandbox" accepts applications locally (development); "http" posts them to the LMS.
+    LMS_HANDOFF_MODE: z.enum(["off", "sandbox", "http"]).default("sandbox"),
+    // Full URL the LMS accepts applications on, e.g. https://lms.example/api/crm/applications
+    LMS_APPLICATION_URL: optional.pipe(z.string().url().optional()),
+    // Shared secret used to sign outbound applications (HMAC-SHA256, same scheme as the inbound webhook).
+    LMS_OUTBOUND_SECRET: optional.pipe(z.string().min(32).optional()),
+
     // ---- Omnichannel ----
     // Organization that inbound messages and delivery reports belong to (single institution for now).
     OMNI_ORGANIZATION_CODE: z.string().default("DEMO"),
@@ -73,6 +85,15 @@ const envSchema = z
     }
     if (e.NODE_ENV === "production" && (e.STORAGE_DRIVER === "local" || e.DOCUMENT_SCANNER === "sandbox")) {
       ctx.addIssue({ code: "custom", path: ["STORAGE_DRIVER"], message: "Local document storage and the sandbox scanner can't be used in production" });
+    }
+    if (e.NODE_ENV === "production" && e.SESSION_IDLE_MINUTES === 0) {
+      ctx.addIssue({ code: "custom", path: ["SESSION_IDLE_MINUTES"], message: "Production needs a SESSION_IDLE_MINUTES above 0" });
+    }
+    if (e.LMS_HANDOFF_MODE === "http" && (!e.LMS_APPLICATION_URL || !e.LMS_OUTBOUND_SECRET)) {
+      ctx.addIssue({ code: "custom", path: ["LMS_APPLICATION_URL"], message: "LMS_APPLICATION_URL and LMS_OUTBOUND_SECRET are required when LMS_HANDOFF_MODE=http" });
+    }
+    if (e.NODE_ENV === "production" && e.LMS_HANDOFF_MODE === "sandbox") {
+      ctx.addIssue({ code: "custom", path: ["LMS_HANDOFF_MODE"], message: "The sandbox LMS hand-off can't be used in production (use http or off)" });
     }
     if (e.NODE_ENV === "production" && e.COMMS_SMS_PROVIDER === "africastalking" && !e.OMNI_WEBHOOK_TOKEN) {
       ctx.addIssue({ code: "custom", path: ["OMNI_WEBHOOK_TOKEN"], message: "OMNI_WEBHOOK_TOKEN is required to accept SMS callbacks in production" });

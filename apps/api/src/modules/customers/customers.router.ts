@@ -19,7 +19,7 @@ import {
 import { permissionProcedure, router } from "../../trpc/trpc.js";
 import type { SessionUser } from "../../trpc/context.js";
 import { audit } from "../../lib/audit.js";
-import { branchScope, found } from "../../lib/scope.js";
+import { assertBranchAccess, branchScope, found } from "../../lib/scope.js";
 import { fullName, generateReference, isUniqueViolation, normalizeEmail, normalizePhone, page, withUniqueRetry } from "../../lib/records.js";
 import { assertOwner, customerDisplayName, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "./customers.service.js";
 import { applyCustomerRetention } from "../documents/documents.service.js";
@@ -91,6 +91,8 @@ export const customersRouter = router({
   list: read.input(customerListQuerySchema).query(async ({ ctx, input }) => {
     const search = input.search?.trim();
     const phoneSearch = search ? normalizePhone(search) : null;
+    // The branch filter below replaces branchScope's branchId, so it must be a branch the user may see.
+    if (input.branchId) assertBranchAccess(ctx.user, input.branchId);
     const where: Prisma.CustomerWhereInput = {
       ...branchScope(ctx.user),
       deletedAt: null,

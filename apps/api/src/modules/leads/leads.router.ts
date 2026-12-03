@@ -33,7 +33,7 @@ import { notify } from "../notifications/notifications.service.js";
 import { publishLeadEvent } from "../workflows/events.js";
 import { audit } from "../../lib/audit.js";
 import { ATTRIBUTABLE_STATUSES, attributableCampaignOptions, findLinkableCampaign, recentCampaignMessage } from "./campaign-link.js";
-import { branchScope, found } from "../../lib/scope.js";
+import { assertBranchAccess, branchScope, found } from "../../lib/scope.js";
 import { fullName, generateReference, money, normalizeEmail, normalizePhone, page, withUniqueRetry } from "../../lib/records.js";
 import { assertLeadOwnerAccess, findDuplicates, normalizeName, recomputeCompleteness, resolveBranch } from "../customers/customers.service.js";
 import { createOpportunity, findActiveService } from "../opportunities/opportunities.service.js";
@@ -127,6 +127,8 @@ export const leadsRouter = router({
   list: read.input(leadListQuerySchema).query(async ({ ctx, input }) => {
     const search = input.search?.trim();
     const phoneSearch = search ? normalizePhone(search) : null;
+    // The branch filter below replaces branchScope's branchId, so it must be a branch the user may see.
+    if (input.branchId) assertBranchAccess(ctx.user, input.branchId);
     const where: Prisma.LeadWhereInput = {
       ...branchScope(ctx.user),
       deletedAt: null,

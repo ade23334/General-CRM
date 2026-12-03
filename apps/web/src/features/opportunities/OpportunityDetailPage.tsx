@@ -9,6 +9,7 @@ import { useTRPC } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import ActivityTimeline from "@/features/tasks/activities/ActivityTimeline";
 import TasksPanel from "@/features/tasks/TasksPanel";
+import LoanApplicationPanel from "./LoanApplicationPanel";
 import OpportunityForm, { formToInput, opportunityToForm } from "./OpportunityForm";
 import { LookupTextSelect } from "../leads/lookups";
 import { StatusBadge, errorText, linkedLabel } from "./shared";
@@ -215,6 +216,8 @@ export default function OpportunityDetailPage() {
           )}
         </div>
       </Panel>
+
+      <LoanApplicationPanel opportunityId={o.id} />
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-2">
         <TasksPanel opportunityId={o.id} />

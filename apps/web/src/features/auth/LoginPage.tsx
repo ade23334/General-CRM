@@ -22,7 +22,7 @@ export default function LoginPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const state = location.state as { from?: string; resetDone?: boolean } | null;
+  const state = location.state as { from?: string; resetDone?: boolean; idleMinutes?: number } | null;
   const from = state?.from ?? "/";
   const resetDone = !!state?.resetDone;
 
@@ -55,6 +55,11 @@ export default function LoginPage() {
               {resetDone && (
                 <p role="status" className="rounded-md bg-[#e3f4ed] px-3 py-2 text-sm text-positive">
                   Your password has been changed. Sign in with your new password.
+                </p>
+              )}
+              {state?.idleMinutes && (
+                <p role="status" className="rounded-md bg-brand-tint px-3 py-2 text-sm text-brand-navy">
+                  You were signed out after {state.idleMinutes} minutes without activity, to protect customer information.
                 </p>
               )}
 

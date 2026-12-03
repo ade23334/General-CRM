@@ -127,6 +127,38 @@ packages/contracts/src/           # the module's Zod input/output schemas
 - Reports module (`/reports`, `reports.*` router in `apps/api/src/modules/reports/`): seven read-only reports for any period (presets or custom dates, up to two years) and branch, each with CSV download (opens in Excel) and a print/PDF layout (A4 landscape, navigation hidden). **Summary**: headline leads, conversion, won value, open pipeline, activities, tasks, messages, new customers and the LMS loan book (outstanding, overdue, portfolio at risk, last received), plus a branch comparison. **Loan portfolio** (needs `customers.read`): today's position from the read-only LMS loan snapshots (never recalculated) by status, product and the borrower's branch, portfolio at risk (outstanding on loans with anything overdue ÷ outstanding), payments due in 7/30 days, the 25 largest arrears, and a warning when snapshots are over 24 hours old. **Customers & activity**: new customers by branch, type and origin (converted lead source or added directly), customers by status, and activities by type, branch and over time (per day, week or month). **Leads & conversion**: leads captured in the period and how far they got through the five journey steps, by source, branch and service, with lost/disqualified reasons. **Sales pipeline**: won in the period (vs the previous period), open pipeline today by stage, win rate of opportunities opened in the period, by branch and service, loss reasons. **Staff performance**: per person, leads captured and converted, calls, visits, tasks done and overdue, deals and value won. **Messaging & campaigns**: messages sent/delivered/failed by channel, SMS parts, opt-outs, bulk sends, and approved campaigns with targets, spend, cost per lead and ROI (campaign results are totals to date). Every report needs `reports.read` plus the permission for its data (e.g. `leads.read`); sections the user can't see are left out, and branch limits follow each module's own rules (messages through their conversation or bulk send). Money is in the organization's currency; other currencies are counted but left out of totals. Filters live in the URL, so a report view can be bookmarked or shared.
 - Support module (`/support`, `support.*` router in `apps/api/src/modules/support/`): customer queries, requests and complaints as tickets. Queue views (open, assigned to me, unassigned, overdue, escalated, resolved and closed) with search and filters; a ticket page with the request, a timeline of internal notes, resolution summaries and every change (from the audit log), and actions: start work, waiting for the customer, escalate (to a named person, with a reason), resolve (summary required), close and reopen (reason required; a reopened ticket gets a new deadline). Categories are an editable list (Settings → Dropdown lists → Support ticket categories; the defaults are created the first time Support is used). Deadlines come from priority (Critical 4 h, High 24 h, Normal 72 h, Low 120 h by default, calendar hours, editable in Settings → Support); changing priority recalculates the deadline and staff can set a specific date. Tickets follow the customer's branch and are visible to that branch, to people with `data.all_branches`, and to whoever logged or is assigned them (so an escalation to another branch's manager is visible to them). The customer gets an SMS when a ticket is logged (reference and deadline) and when it's resolved, through the normal SMS queue; skipped (and recorded in the ticket history) for opted-out numbers, customers without a phone, or tickets without a customer. Omnichannel conversations have a **Create ticket** button that links the conversation's customer and branch and quotes the latest inbound message. Needs `support.read` to view and `support.manage` to log and work tickets; deadlines need `settings.manage`. The Reports module's **Customer service** tab covers tickets opened, resolved, open and overdue, % resolved on time, average first-response and resolution times, by category, priority, branch and person.
 
+- Idle sign-out: sessions end after `SESSION_IDLE_MINUTES` (default 30) without the person using the app. See [Idle sign-out](#idle-sign-out) below.
+- LMS hand-off: a won loan opportunity is sent to the LMS as a loan application with one click, delivered reliably and tracked back. See [LMS hand-off](#lms-hand-off-opportunity--loan-application) below for the contract the LMS team needs to implement.
+- Access tests for Customers and Support (`apps/api/test/customers-access.test.ts`, `support-access.test.ts`): permissions, branch isolation, extra-branch access, all-branch access, cross-organization isolation, write protection and audit. Writing them found and fixed a leak: filtering the customer or lead list by a branch the user can't access returned that branch's records; it now answers FORBIDDEN.
+
+### Idle sign-out
+
+The server records the last time the person actually used the app, based on a header the web app adds only for clicks, typing and changes, not for background refreshes like the notification bell, so a screen left open on a shared branch computer still signs out. After `SESSION_IDLE_MINUTES` the session is revoked (`auth.session.idle_timeout`). The web app warns two minutes earlier ("Are you still there?") and shows why on the sign-in page. Production refuses `SESSION_IDLE_MINUTES=0`.
+
+### LMS hand-off (opportunity → loan application)
+
+The CRM still never makes credit decisions or calculates balances. It hands the LMS everything it needs to start the application, then shows what the LMS reports.
+
+**In the CRM.** On a won opportunity, the **Loan application** panel lists what's missing (won status, a customer, a loan product (savings and insurance products aren't sent), an amount) and then offers **Send to LMS** (`opportunities.manage`, branch-scoped). One application per opportunity. The panel shows delivery ("With the LMS", "Couldn't send yet, will retry", "Not sent" with the reason and **Try again now**) and the LMS's own status and reason. The submitter and opportunity owner are notified when the LMS approves, declines or disburses, or when sending gives up (notification type `lms.application_updated`).
+
+**Delivery.** `crm.LmsApplication` is the queue. The dispatcher sends due applications (claimed with `FOR UPDATE SKIP LOCKED` and a lease, so several API instances are safe), retrying after 1 min, 5 min, 15 min, 1 h and 3 h, and gives up after 6 attempts (or at once when the LMS rejects the data). The CRM keeps a copy of what it sent with identity numbers masked; the plain number exists only in the outgoing request. Settings: `LMS_HANDOFF_MODE` (`sandbox` accepts locally for development, `http` sends for real, `off` hides the button), `LMS_APPLICATION_URL`, `LMS_OUTBOUND_SECRET`.
+
+**What the LMS team implements.**
+
+1. *Accept applications*: `POST <LMS_APPLICATION_URL>` with a JSON body shaped like `LmsApplicationPayload` (`packages/contracts/src/lms.ts`): `applicationId`, `submittedAt`, `opportunity` (reference, name, amount as a decimal string, currency, termMonths, purpose), `product` (code, name, category), `customer` (CRM reference, LMS customer id if already linked, names, date of birth, phone, email, identity numbers), `branch`, `officer`, and `documents` (verified documents: type, file name, verified date; files themselves go through the LMS's own process). Headers:
+   - `X-CRM-Timestamp`: Unix seconds. Reject if more than 5 minutes off.
+   - `X-CRM-Signature`: `sha256=` + hex HMAC-SHA256 of `"<timestamp>.<raw body>"` with the shared `LMS_OUTBOUND_SECRET` (same scheme as the inbound webhook).
+   - `X-Idempotency-Key`: the CRM application id. **The same key must return the same LMS application**, never a second one, because the CRM retries when a response is lost.
+
+   Answer `2xx` with `{"applicationId": "<LMS application number>", "status": "received"}`. Answer `4xx` with `{"error": "<short reason, no personal data>"}` for data the LMS will never accept (the CRM stops and shows the reason); `5xx`, `408`, `409` or `429` make the CRM retry.
+2. *Report progress*: send `application.updated` to the existing CRM webhook (`POST /integrations/lms/webhook`, signed as today) whenever the status changes: `{"eventType": "application.updated", "data": {"applicationId": "<CRM id>", "externalApplicationId": "<LMS number>", "status": "under_review" | "more_information_required" | "approved" | "declined" | "disbursed" | "withdrawn" | …, "statusReason": "<optional plain reason>", "externalCustomerId": "<optional LMS customer id>", "sourceUpdatedAt": "<ISO time>"}}`. Out-of-order events are ignored. When `externalCustomerId` is given and the customer isn't linked yet, the CRM links them, so later `customer.loans.snapshot` / `loan.updated` events match automatically. An existing link is never changed by this; a different id is audited HIGH for review.
+
+**Trying it locally** (sandbox): win a loan opportunity linked to a customer, click **Send to LMS**, then play the LMS with `npx tsx --env-file=.env apps/api/scripts/send-lms-application-update.ts <CRM application id> <SBX-… number> approved LMS-CUST-1` (both ids are on the panel in sandbox mode), and `npx tsx --env-file=.env apps/api/scripts/send-lms-webhook.ts LMS-CUST-1` to see loans appear on the customer.
+
+### Running the tests
+
+The API tests need a PostgreSQL database with the migrations and seed applied; each test runs in a transaction that is rolled back. **Never point them at a shared or production database.** CI builds a throwaway Postgres 17 (`.github/workflows/ci.yml`). Locally, use a disposable database and a separate env file (copy the CI values), then from `apps/api`: `npx tsx --env-file=<that file> --test --test-concurrency=1 test/*.test.ts`.
+
 ### Module ownership
 
 | Module | Owner | Route | Scope |
@@ -134,19 +166,19 @@ packages/contracts/src/           # the module's Zod input/output schemas
 | Leads | Frank | `/leads` | Capture, sources, qualification, scoring, assignment, duplicate review, conversion to customer |
 | Customers | Frank | `/customers` | Individual/business profiles, contacts, addresses, identifiers, tags, customer 360 view |
 | Opportunities | Frank | `/opportunities` | Pipeline stages, values, ownership, stalled alerts, hand-off to LMS application |
-| Users & roles | Frank | `/users` | Invite/deactivate users, roles and permissions, MFA for privileged roles, password reset, session timeout |
+| Users & roles | Frank | `/users` | Invite/deactivate users, roles and permissions, password reset, session timeout |
 | Branches | Frank | `/branches` | Branches, departments, employee profiles, branch access |
 | Settings | Frank | `/settings` | Institution configuration, numbering, currency/timezone, retention settings, integration settings |
 | Audit log | Frank | `/audit` | Audit event viewer and filters; append-only enforcement in the database |
-| LMS integration | Frank | — | Integration contract, customer matching, read-only loan summaries, idempotency, reconciliation |
-| Dashboard | Chibuye | `/` | Role-aware dashboard; replace mock data with data from the other modules' routers |
+| LMS integration | Frank | — | Integration contract, customer matching, read-only loan summaries, idempotency, reconciliation, hand-off of won opportunities as loan applications |
+| Dashboard | Adess | `/` | Role-aware dashboard; replace mock data with data from the other modules' routers |
 | Tasks | Chibuye | `/tasks` | Tasks, activities, calls, meetings, field visits, reminders, calendar |
 | Omnichannel (formerly Communications) | Chibuye | `/omnichannel` | SMS and WhatsApp inbox, calls, bulk SMS with approval, templates, consent/opt-outs, delivery tracking, provider adapters |
 | Campaigns | Chibuye | `/campaigns` | Campaign planning, audiences, approval, delivery, attribution |
-| Support | Chibuye | `/support` | Tickets, complaints, priority, SLA, escalation, resolution |
-| Documents | Chibuye | `/documents` | Document metadata, secure upload/download via private storage, verification, expiry reminders |
-| Notifications | Chibuye | header bell | In-app notifications, preferences, read state, delivery retries |
-| Reports | Chibuye | `/reports` | Reports and analytics across modules |
+| Support | Adess | `/support` | Tickets, complaints, priority, SLA, escalation, resolution |
+| Documents | Adess| `/documents` | Document metadata, secure upload/download via private storage, verification, expiry reminders |
+| Notifications | Adess | header bell | In-app notifications, preferences, read state, delivery retries |
+| Reports | Adess | `/reports` | Reports and analytics across modules |
 
 ### Shared foundations
 
@@ -223,11 +255,13 @@ npx prisma studio
 
 Run the API (port 3000) and web app (port 5173) together with `npm run dev`. `npm install` also runs `prisma generate`. Use `npm run dev:api` or `npm run dev:web` to run one on its own.
 
+**Shared development database.** The current Neon development database also contains tables and columns from three migrations that are not part of this system (`20261102090000_credit_checks`, `20261116090000_forecasts`, `20261116120000_marketing`: credit checks, forecasts, marketing consent, segments, journeys, referrals, customer lifecycle and UTM fields). They were left in place on purpose because some hold data; the application doesn't use them. `prisma migrate status` therefore lists those three as "not found locally", and `prisma migrate deploy` still applies this repository's migrations normally. Don't run `prisma migrate dev` or `migrate reset` against that database, and never carry those objects into staging or production: a new database built from this repository's migrations is the reference.
+
 For production, deploy reviewed migrations with `prisma migrate deploy`; never run `migrate dev` against production. Take and verify a backup/restore point before risky migrations. Test migrations on staging first.
 
 ## 8. Security requirements — release blockers
 
-1. **Authentication:** use a maintained authentication library/provider; enforce MFA for privileged roles; secure sessions/cookies; rate-limit login and recovery; protect against credential stuffing.
+1. **Authentication:** staff sign in with email and password only; two-factor sign-in is not part of the system (decided 3 Dec 2026). Use a maintained password-hashing library; secure sessions/cookies; rate-limit login and recovery; protect against credential stuffing. *(Idle sign-out is implemented; see [Idle sign-out](#idle-sign-out). Rate limits are in memory per API instance; move them to a shared store before running more than one.)*
 2. **Authorization:** deny by default. Check permission + tenant + branch + record ownership on the server for every endpoint. Hiding a button in the UI is not authorization.
 3. **Separation of duties:** users who create or edit sensitive records should not automatically be able to approve their own restricted actions. Define approval thresholds and maker-checker controls with the institution.
 4. **Sensitive data:** classify fields; minimize collection; encrypt in transit and at rest; encrypt highly sensitive identifiers at application level; redact logs and error messages.

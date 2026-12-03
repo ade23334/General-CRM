@@ -329,10 +329,10 @@ Sandbox providers are refused when `NODE_ENV=production`.
 
 ## 7. Open items
 
-- **Two-factor sign-in (MFA) is not implemented** (checked 2 Dec 2026). `User.mfaEnabled` exists and is
-  shown on the user page, but nothing enrols a second factor or asks for one at login. README §8.1 makes
-  MFA for privileged roles a release blocker. **Deferred by decision on 2 Dec 2026**: revisit before go-live
-  (or record an accepted risk with the business owner).
+- **Sign-in is email and password only.** Two-factor sign-in is not part of the system (decided 3 Dec 2026);
+  the unused `User.mfaEnabled` column was removed (migration `20261203130000_remove_mfa_flag`). Record this
+  as an accepted risk with the business owner. Idle sign-out (`SESSION_IDLE_MINUTES`) limits the exposure of
+  unattended sessions.
 - **Audit log is append-only, but the app could switch that off.** Triggers `audit_event_no_update_delete`
   and `audit_event_no_truncate` (migration `20261030120000_audit_append_only`) are active and reject
   changes (verified 2 Dec 2026). However the app connects as `neondb_owner`, the owner of the tables, and

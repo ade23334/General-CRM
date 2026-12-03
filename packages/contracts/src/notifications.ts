@@ -13,7 +13,7 @@ export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannelCode, string
 export interface NotificationTypeDefinition {
   label: string;
   description: string;
-  group: "Tasks" | "Leads" | "Support" | "Documents" | "Automation";
+  group: "Tasks" | "Leads" | "Loans" | "Support" | "Documents" | "Automation";
   /** What a user gets until they change their preferences. */
   defaults: { IN_APP: boolean; SMS: boolean };
   /** In-app can't be turned off (the user must see it in the CRM). */
@@ -41,6 +41,12 @@ export const NOTIFICATION_TYPES = {
     label: "Lead assigned to you",
     description: "A lead is created for you or reassigned to you.",
     group: "Leads",
+    defaults: { IN_APP: true, SMS: false },
+  },
+  "lms.application_updated": {
+    label: "Loan application update",
+    description: "The loan system approves, declines or disburses an application from your opportunity, or can't accept it.",
+    group: "Loans",
     defaults: { IN_APP: true, SMS: false },
   },
   "ticket.assigned": {

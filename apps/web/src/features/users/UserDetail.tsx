@@ -177,7 +177,6 @@ export default function UserDetail() {
                   </span>
                 ) : null,
               },
-              { label: "Two-factor sign-in", value: u.mfaEnabled ? "On" : "Off" },
               { label: "Last sign-in", value: u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never" },
               { label: "Password last set", value: formatDateTime(u.passwordChangedAt) },
               { label: "Created", value: formatDateTime(u.createdAt) },

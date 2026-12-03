@@ -13,7 +13,8 @@ import { SESSION_COOKIE, createSession, readSessionToken, revokeSession, session
 const INVALID_CREDENTIALS = "Invalid email or password";
 
 export const authRouter = router({
-  me: publicProcedure.query(({ ctx }) => ctx.user),
+  /** The signed-in user, or null. Includes the idle timeout so the web app can warn before it hits. */
+  me: publicProcedure.query(({ ctx }) => (ctx.user ? { ...ctx.user, idleTimeoutMinutes: env.SESSION_IDLE_MINUTES } : null)),
 
   branding: publicProcedure.query(async ({ ctx }) => {
     const org = await ctx.prisma.organization.findUniqueOrThrow({
@@ -90,6 +91,9 @@ export const authRouter = router({
     ctx.res.cookie(SESSION_COOKIE, token, sessionCookieOptions(input.rememberMe));
     return { ok: true as const };
   }),
+
+  /** Called by the "Stay signed in" button; the activity header on the request is what resets the timer. */
+  keepAlive: protectedProcedure.mutation(() => ({ ok: true as const })),
 
   logout: protectedProcedure.mutation(async ({ ctx }) => {
     const token = readSessionToken(ctx.req);

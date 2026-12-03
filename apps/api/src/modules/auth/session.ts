@@ -8,6 +8,16 @@ import { computeEffectivePermissions, grantedCodes, permissionSourcesInclude } f
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+/** How often "the person is using the app" is written to the session row. */
+const ACTIVE_TOUCH_INTERVAL_MS = 30 * 1000;
+export const IDLE_TIMEOUT_MS = env.SESSION_IDLE_MINUTES * 60 * 1000;
+
+/**
+ * The web app sends this header when the person clicked, typed or scrolled in the last minute, or on any
+ * change (mutation). Background refreshes (dashboards, the notification bell) don't, so a screen left
+ * open on a shared branch computer still signs out. It only extends the idle timer; it grants nothing.
+ */
+export const ACTIVITY_HEADER = "x-mfcrm-activity";
 
 const secure = env.NODE_ENV === "production";
 // The __Host- prefix pins the cookie to this exact host over HTTPS.
@@ -35,9 +45,16 @@ export async function createSession(userId: string, ipAddress?: string, userAgen
       ipAddress,
       userAgent: userAgent?.slice(0, 512),
       expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      lastActiveAt: new Date(),
     },
   });
   return token;
+}
+
+/** True when the session has gone longer than the idle timeout without the person using the app. */
+export function isIdle(session: { lastActiveAt: Date | null; createdAt: Date }, now = Date.now()) {
+  if (IDLE_TIMEOUT_MS <= 0) return false;
+  return now - (session.lastActiveAt ?? session.createdAt).getTime() > IDLE_TIMEOUT_MS;
 }
 
 export function readSessionToken(req: Request) {
@@ -73,7 +90,27 @@ export async function resolveSessionUser(req: Request): Promise<SessionUser | nu
   const { user } = session;
   if (user.status !== "ACTIVE" || user.deletedAt) return null;
 
-  if (!session.lastUsedAt || now - session.lastUsedAt.getTime() > TOUCH_INTERVAL_MS) {
+  if (isIdle(session, now)) {
+    const { count } = await prisma.userSession.updateMany({ where: { id: session.id, revokedAt: null }, data: { revokedAt: new Date(now) } });
+    if (count > 0) {
+      await prisma.auditEvent.create({
+        data: {
+          organizationId: user.organizationId,
+          actorUserId: user.id,
+          action: "auth.session.idle_timeout",
+          entityType: "User",
+          entityId: user.id,
+          metadata: { idleMinutes: env.SESSION_IDLE_MINUTES },
+        },
+      });
+    }
+    return null;
+  }
+
+  const active = req.get(ACTIVITY_HEADER) === "1";
+  if (active && (!session.lastActiveAt || now - session.lastActiveAt.getTime() > ACTIVE_TOUCH_INTERVAL_MS)) {
+    await prisma.userSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date(now), lastActiveAt: new Date(now) } });
+  } else if (!session.lastUsedAt || now - session.lastUsedAt.getTime() > TOUCH_INTERVAL_MS) {
     await prisma.userSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date(now) } });
   }
 

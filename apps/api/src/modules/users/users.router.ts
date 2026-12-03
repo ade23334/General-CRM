@@ -38,7 +38,6 @@ function toUserDto(u: UserWithRelations) {
     lastName: u.lastName.trim(),
     phone: u.phone,
     status: u.status,
-    mfaEnabled: u.mfaEnabled,
     lastLoginAt: u.lastLoginAt,
     passwordChangedAt: u.passwordChangedAt,
     createdAt: u.createdAt,

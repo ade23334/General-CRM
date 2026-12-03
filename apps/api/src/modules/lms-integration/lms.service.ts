@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { lmsWebhookEventSchema, type LmsLoan } from "@mfcrm/contracts";
+import { applyApplicationUpdate } from "./handoff.js";
 
 export const LMS_SOURCE = "LMS";
 
@@ -25,6 +26,15 @@ export async function processEvent(prisma: PrismaClient, eventId: string) {
   let linkId: string | undefined;
   try {
     const parsed = lmsWebhookEventSchema.parse(event.payload);
+
+    if (parsed.eventType === "application.updated") {
+      await prisma.$transaction((tx) => applyApplicationUpdate(tx, event.organizationId, parsed.data));
+      return prisma.integrationEvent.update({
+        where: { id: event.id },
+        data: { status: "PROCESSED", processedAt: new Date(), lastError: null, nextAttemptAt: null },
+      });
+    }
+
     const { externalCustomerId } = parsed.data;
     const loans = parsed.eventType === "customer.loans.snapshot" ? parsed.data.loans : [parsed.data.loan];
 
@@ -106,6 +116,8 @@ async function upsertSnapshot(
 
 function safeErrorMessage(err: unknown) {
   if (err instanceof UnmatchedCustomerError) return err.message;
+  // Hand-off messages name ids only (see applyApplicationUpdate).
+  if (err instanceof Error && /^(No CRM application|externalApplicationId doesn't match)/.test(err.message)) return err.message;
   if (err && typeof err === "object" && "issues" in err) return "Stored payload failed validation";
   if (err instanceof Prisma.PrismaClientKnownRequestError) return `Database error ${err.code}`;
   return "Unexpected processing error";

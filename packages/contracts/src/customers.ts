@@ -27,7 +27,7 @@ const optionalId = z
 
 /** Optional date from a form ("2026-10-30") or a Date; empty becomes undefined. */
 const optionalDate = z
-  .union([z.date(), z.string().regex(/^d{4}-d{2}-d{2}/, "Enter a valid date"), z.literal("")])
+  .union([z.date(), z.string().regex(/^\d{4}-\d{2}-\d{2}/, "Enter a valid date"), z.literal("")])
   .optional()
   .transform((d) => (d ? new Date(d) : undefined))
   .refine((d) => d === undefined || !Number.isNaN(d.getTime()), "Enter a valid date");

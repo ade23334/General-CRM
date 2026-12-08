@@ -241,6 +241,9 @@ describe("the signed HTTP request", () => {
 });
 
 describe("status updates from the LMS", () => {
+  /** An LMS timestamp `minutes` after now. Delivery stamps lmsStatusAt with the current time, so updates must come later. */
+  const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
   it("mirrors the status, ignores out-of-order updates, links the customer and notifies on a decision", async () => {
     await inRollback(async (tx) => {
       const w = await world(tx);
@@ -248,7 +251,7 @@ describe("status updates from the LMS", () => {
       await deliverApplication(asClient(tx), app.id, async () => ({ externalApplicationId: "LMS-5" }));
 
       await applyApplicationUpdate(tx, w.org.id, {
-        applicationId: app.id, externalApplicationId: "LMS-5", status: "Approved", externalCustomerId: "LMS-CUST-1", sourceUpdatedAt: "2026-12-03T10:00:00Z",
+        applicationId: app.id, externalApplicationId: "LMS-5", status: "Approved", externalCustomerId: "LMS-CUST-1", sourceUpdatedAt: later(60),
       });
       let row = await tx.lmsApplication.findUniqueOrThrow({ where: { id: app.id } });
       assert.equal(row.lmsStatus, "approved");
@@ -256,7 +259,7 @@ describe("status updates from the LMS", () => {
       assert.equal(link.externalCustomerId, "LMS-CUST-1");
       assert.equal(await tx.notification.count({ where: { userId: w.officer.user.id, type: "lms.application_updated" } }), 1, "told about the decision");
 
-      const older = await applyApplicationUpdate(tx, w.org.id, { applicationId: app.id, externalApplicationId: "LMS-5", status: "under_review", sourceUpdatedAt: "2026-12-03T09:00:00Z" });
+      const older = await applyApplicationUpdate(tx, w.org.id, { applicationId: app.id, externalApplicationId: "LMS-5", status: "under_review", sourceUpdatedAt: later(30) });
       assert.equal(older.ignored, "older than current status");
       row = await tx.lmsApplication.findUniqueOrThrow({ where: { id: app.id } });
       assert.equal(row.lmsStatus, "approved");
@@ -269,11 +272,11 @@ describe("status updates from the LMS", () => {
       await tx.lmsCustomerLink.create({ data: { organizationId: w.org.id, customerId: w.customer.id, externalCustomerId: "LMS-CUST-OLD" } });
       const app = await queued(tx, w);
       await deliverApplication(asClient(tx), app.id, async () => ({ externalApplicationId: "LMS-6" }));
-      await applyApplicationUpdate(tx, w.org.id, { applicationId: app.id, externalApplicationId: "LMS-6", status: "disbursed", externalCustomerId: "LMS-CUST-NEW", sourceUpdatedAt: "2026-12-03T10:00:00Z" });
+      await applyApplicationUpdate(tx, w.org.id, { applicationId: app.id, externalApplicationId: "LMS-6", status: "disbursed", externalCustomerId: "LMS-CUST-NEW", sourceUpdatedAt: later(60) });
       assert.equal((await tx.lmsCustomerLink.findUniqueOrThrow({ where: { customerId: w.customer.id } })).externalCustomerId, "LMS-CUST-OLD");
       assert.equal(await tx.auditEvent.count({ where: { entityId: app.id, action: "lms.application.customer_mismatch", severity: "HIGH" } }), 1);
       await assert.rejects(
-        applyApplicationUpdate(tx, w.org.id, { applicationId: app.id, externalApplicationId: "LMS-OTHER", status: "declined", sourceUpdatedAt: "2026-12-03T11:00:00Z" }),
+        applyApplicationUpdate(tx, w.org.id, { applicationId: app.id, externalApplicationId: "LMS-OTHER", status: "declined", sourceUpdatedAt: later(120) }),
         /doesn't match/,
       );
     });
